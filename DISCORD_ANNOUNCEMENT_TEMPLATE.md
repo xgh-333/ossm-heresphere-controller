@@ -14,11 +14,11 @@ Main features:
 - Reverse and optional Simplified R+D modes;
 - pause/stop auto-park;
 - optional local diagnostic logs;
-- Windows 10/11 x64 installer.
+- runs from source on Windows 10/11 x64 with Node.js.
 
 Download and instructions:
-[PASTE THE GITHUB RELEASE PAGE LINK HERE]
+[PASTE THE GITHUB REPOSITORY LINK HERE]
 
-This is an unsigned release candidate, so Windows SmartScreen may display a warning. Please download it only from the GitHub release page.
+This is a release candidate. Please download it only from the GitHub repository.
 
 Community app by IOmat. Independent project, not officially affiliated with Research & Desire or HereSphere.

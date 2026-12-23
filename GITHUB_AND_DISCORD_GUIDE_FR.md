@@ -1,6 +1,6 @@
 # Guide de publication GitHub et Discord
 
-Ce fichier sert de pense-bête après la compilation de la RC2.
+Ce fichier sert de pense-bête pour la publication de la RC2.
 
 ## Fichiers à placer dans le dépôt GitHub
 
@@ -14,17 +14,6 @@ Tu peux également ajouter :
 
 - `RELEASE_NOTES_v0.1.9-rc2.md`
 - une capture d'écran de l'application dans un dossier `images`
-
-Ne dépose pas l'installateur comme fichier ordinaire du dépôt.
-
-## Fichiers à joindre à la Release
-
-Après compilation, dans la section **Releases** de GitHub, joins :
-
-- `OSSM-HereSphere-Setup-0.1.9-x64.exe`
-- `OSSM-HereSphere-Setup-0.1.9-x64.exe.sha256.txt`
-
-Le script `BUILD_INSTALLER.bat` génère les deux fichiers dans `dist`.
 
 ## Paramètres conseillés pour la Release
 
@@ -46,6 +35,6 @@ Copie le contenu de `RELEASE_NOTES_v0.1.9-rc2.md` dans la description de la Rele
 
 ## Partage dans Discord
 
-Une fois la Release publiée, ouvre sa page et copie l'adresse de la page complète, pas seulement l'adresse directe du fichier `.exe`.
+Une fois la Release publiée, copie l'adresse de la page du dépôt GitHub.
 
-Utilise ensuite le texte de `DISCORD_ANNOUNCEMENT_TEMPLATE.md` et remplace le texte entre crochets par le lien de la Release.
+Utilise ensuite le texte de `DISCORD_ANNOUNCEMENT_TEMPLATE.md` et remplace le texte entre crochets par le lien du dépôt GitHub.

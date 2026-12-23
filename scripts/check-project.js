@@ -383,8 +383,6 @@ function testStaticProject(root) {
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert(packageJson.version === '0.1.9', 'The package version must be 0.1.9.');
   assert(packageJson.author === 'IOmat', 'The package author must be IOmat.');
-  assert(packageJson.build?.win?.target?.[0]?.target === 'nsis', 'The main target must be an NSIS installer.');
-  assert(packageJson.build?.nsis?.displayLanguageSelector === true, 'The installer language selector is missing.');
   assert(DEFAULT_HERESPHERE_PORT === 23554, 'The HereSphere port must stay 23554.');
   assert(isPrivateIpv4('192.168.1.12') && isPrivateIpv4('10.0.0.2') && !isPrivateIpv4('8.8.8.8'), 'Private IPv4 detection is incorrect.');
 

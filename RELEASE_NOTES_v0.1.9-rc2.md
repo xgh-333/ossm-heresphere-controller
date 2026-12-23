@@ -72,7 +72,3 @@ Maximum depth = 65%
 ## Documentation
 
 The README now explicitly explains how to enable the HereSphere Timestamp Server before first connection.
-
-## Installer
-
-The Windows x64 installer remains unsigned and may trigger Windows SmartScreen.

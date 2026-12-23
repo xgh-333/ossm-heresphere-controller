@@ -12,47 +12,5 @@
   "devDependencies": {
     "electron": "45.8.2"
   },
-  "build": {
-    "appId": "local.ossm.heresphere.rdv1",
-    "productName": "OSSM HereSphere",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "src/**/*",
-      "package.json",
-      "README.md",
-      "NOTICE.md",
-      "NO_LICENSE.md"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "OSSM-HereSphere-Setup-${version}-${arch}.${ext}",
-      "signAndEditExecutable": false
-    },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "displayLanguageSelector": true,
-      "installerLanguages": [
-        "fr_FR",
-        "en_US",
-        "es_ES",
-        "pt_BR"
-      ],
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "OSSM HereSphere",
-      "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
-    }
-  },
   "author": "IOmat"
 }

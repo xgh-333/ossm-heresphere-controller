@@ -2,7 +2,7 @@
 
 **Community app by IOmat**
 
-OSSM HereSphere Controller is a free Windows application that connects HereSphere directly to an OSSM through the device's native BLE Streaming mode and plays matching `.funscript` files without requiring Intiface, Buttplug, MultiFunPlayer, Node.js, or any other companion software on the end-user PC.
+OSSM HereSphere Controller is a free Windows application that connects HereSphere directly to an OSSM through the device's native BLE Streaming mode and plays matching `.funscript` files without requiring Intiface, Buttplug, or MultiFunPlayer. It runs from source with Node.js.
 
 This is an independent community project. It is not officially affiliated with Research & Desire.
 
@@ -29,6 +29,8 @@ This is an independent community project. It is not officially affiliated with R
 ## Requirements
 
 - Windows 10 or Windows 11, 64-bit Intel/AMD PC.
+- [Node.js](https://nodejs.org/) 22.12 or newer (the LTS version is recommended). npm is included with it.
+- Internet access for the first launch, to download the dependencies.
 - A working Bluetooth Low Energy adapter and Windows Bluetooth driver.
 - A compatible OSSM exposing the native OSSM BLE Streaming service.
 - HereSphere running on a device reachable from the PC on the same local network.
@@ -41,17 +43,32 @@ Device discovery is based on the OSSM BLE service UUID, not only on the advertis
 
 ## First session: recommended order
 
-### 1. Install and launch
+### 1. Get the software and run it
 
-Download the latest Windows installer from the GitHub **Releases** page and run:
+1. Install the LTS version of [Node.js](https://nodejs.org/) with its default options.
+2. Download this repository: click **Code > Download ZIP** on GitHub and extract it, or clone it:
 
-```text
-OSSM-HereSphere-Setup-0.1.9-x64.exe
+   ```powershell
+   git clone https://github.com/xgh-333/ossm-heresphere-controller.git
+   ```
+
+3. In the project folder, double-click:
+
+   ```text
+   INSTALL_AND_RUN_SOURCE.bat
+   ```
+
+   It downloads the dependencies, checks the project, and starts the application. The first launch takes longer because Electron is downloaded.
+
+For later launches, double-click `start.bat`. After updating the source code, run `INSTALL_AND_RUN_SOURCE.bat` again.
+
+To use a terminal instead, open one in the project folder and run:
+
+```powershell
+npm.cmd install
+npm.cmd run check
+npm.cmd run start
 ```
-
-The installer is currently unsigned, so Windows SmartScreen may display a warning. Use **More info** and then **Run anyway** only if you downloaded the file from the official project release page.
-
-No development tools are required after installation. The end user does not need Node.js, npm, Python, Electron, Intiface, or MultiFunPlayer.
 
 ### 2. Choose the interface language
 
@@ -273,15 +290,19 @@ This software controls motorized hardware. Use it at your own risk.
 
 ## Known limitations
 
-- Windows x64 only in the current release.
-- Installer and executable are currently unsigned.
-- The default Electron icon is used in this release candidate.
+- Windows x64 only.
+- The default Electron icon is used.
 - HereSphere playback rates other than `1.000x` are not supported.
 - Bluetooth and firmware behavior can vary between PCs and OSSM firmware versions.
 - Extremely fast full-stroke script segments may exceed the physical capability of the machine even when every command is transmitted correctly.
 - Automatic network discovery still uses the fixed HereSphere timestamp port `23554`.
 
 ## Troubleshooting
+
+### The application does not start
+
+- If `npm.cmd` is not recognized, install Node.js, then open a new window and try again.
+- If Electron is missing or failed to install, check the internet connection and run `INSTALL_AND_RUN_SOURCE.bat` again.
 
 ### HereSphere is not detected
 
@@ -345,14 +366,13 @@ This is an independent community project and is not officially affiliated with o
 
 See [NOTICE.md](NOTICE.md) and [NO_LICENSE.md](NO_LICENSE.md) before redistributing, repackaging, modifying, or selling this project.
 
-## Source code and independent builds
+## Source code
 
-The complete Electron source code for this release is included in this repository. The dependency tree is locked by `package-lock.json`, and the Windows installer can be rebuilt with the documented commands.
+The complete Electron source code is included in this repository. The dependency tree is locked by `package-lock.json`.
 
 See:
 
-- [BUILDING.md](BUILDING.md) for source and installer build instructions;
-- [SECURITY.md](SECURITY.md) for unsigned-binary and reporting information;
+- [SECURITY.md](SECURITY.md) for reporting information;
 - [CORE_FREEZE_RECORD.txt](CORE_FREEZE_RECORD.txt) for the frozen motor-core hashes;
 - [NOTICE.md](NOTICE.md) for project acknowledgements;
 - [NO_LICENSE.md](NO_LICENSE.md) for the current redistribution terms.
