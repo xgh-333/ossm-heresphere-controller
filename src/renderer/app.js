@@ -32,7 +32,7 @@ const decoder = new TextDecoder('utf-8');
 const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries([
   'globalState', 'languageSelect', 'languageDialog', 'aboutButton', 'aboutDialog', 'aboutClose', 'aboutVersion',
-  'hsBadge', 'hsHost', 'hsPort', 'hsConnect', 'hsDisconnect', 'videoPath', 'playerState', 'videoTime', 'playbackSpeed',
+  'playerSource', 'playerTitle', 'playerHelp', 'hsNetworkFields', 'hsBadge', 'hsHost', 'hsPort', 'hsConnect', 'hsDisconnect', 'videoPath', 'playerState', 'videoTime', 'playbackSpeed',
   'scriptBadge', 'scriptFolder', 'chooseScriptFolder', 'refreshScriptFolder', 'autoMatchStatus', 'libraryCount', 'matchMode',
   'scriptFile', 'scriptName', 'rawActionCount', 'simpleActionCount', 'scriptDuration', 'simpleMode', 'reverseMode', 'parkOnPause', 'reentrySpeed', 'reentrySpeedValue',
   'ossmBadge', 'ossmConnect', 'ossmDisconnect', 'speed', 'minDepth', 'maxDepth', 'sensation', 'buffer', 'offset',
@@ -105,9 +105,9 @@ function formatTime(seconds) {
 
 function formatBytes(bytes) {
   const value = Math.max(0, Number(bytes) || 0);
-  if (value < 1024) return `${value} o`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} Ko`;
-  return `${(value / (1024 * 1024)).toFixed(1)} Mo`;
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function applyDiagnosticLogStatus(status) {
@@ -145,15 +145,15 @@ function wait(ms) {
 }
 
 function normalizeActions(actions) {
-  if (!Array.isArray(actions) || actions.length < 2) throw new Error('Le funscript doit contenir au moins deux actions.');
+  if (!Array.isArray(actions) || actions.length < 2) throw new Error('The funscript must contain at least two actions.');
   const result = actions.map((action, index) => {
     const pos = Number(action?.pos);
     const at = Number(action?.at);
-    if (!Number.isFinite(pos) || !Number.isFinite(at)) throw new Error(`Action ${index + 1} invalide.`);
+    if (!Number.isFinite(pos) || !Number.isFinite(at)) throw new Error(`Action ${index + 1} is invalid.`);
     return { pos, at };
   });
   for (let index = 1; index < result.length; index += 1) {
-    if (result[index].at < result[index - 1].at) throw new Error('Les timestamps du funscript ne sont pas chronologiques.');
+    if (result[index].at < result[index - 1].at) throw new Error('The funscript timestamps are not in chronological order.');
   }
   return result;
 }
@@ -278,7 +278,7 @@ class OssmStreamingBle {
   }
 
   async writeCharacteristic(characteristic, payload, preferWithoutResponse = false) {
-    if (!characteristic) throw new Error('Caractéristique BLE indisponible.');
+    if (!characteristic) throw new Error('BLE characteristic is unavailable.');
     if (preferWithoutResponse && typeof characteristic.writeValueWithoutResponse === 'function') {
       await characteristic.writeValueWithoutResponse(payload);
     } else {
@@ -287,7 +287,7 @@ class OssmStreamingBle {
   }
 
   async writeCommandRaw(command) {
-    if (!this.commandCharacteristic) throw new Error('Caractéristique commande OSSM indisponible.');
+    if (!this.commandCharacteristic) throw new Error('OSSM command characteristic is unavailable.');
     await this.writeCharacteristic(this.commandCharacteristic, encoder.encode(command), true);
   }
 
@@ -296,9 +296,9 @@ class OssmStreamingBle {
   }
 
   async connect() {
-    if (!navigator.bluetooth) throw new Error('Web Bluetooth indisponible dans Electron.');
-    if (this.connected) throw new Error('OSSM déjà connecté.');
-    this.arbiter.reset('nouvelle connexion');
+    if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable in Electron.');
+    if (this.connected) throw new Error('OSSM is already connected.');
+    this.arbiter.reset('new connection');
     this.device = await navigator.bluetooth.requestDevice({
       filters: [{ services: [OSSM.service] }],
       optionalServices: [OSSM.service]
@@ -321,25 +321,25 @@ class OssmStreamingBle {
 
       if (this.stateCharacteristic) {
         try {
-          await this.enqueueControl('état initial', async () => {
+          await this.enqueueControl('initial state', async () => {
             const value = await this.stateCharacteristic.readValue();
             this.handleState(value);
           });
-          await this.enqueueControl('notifications état', async () => {
+          await this.enqueueControl('state notifications', async () => {
             await this.stateCharacteristic.startNotifications();
             this.stateCharacteristic.addEventListener('characteristicvaluechanged', (event) => this.handleState(event.target.value));
           });
         } catch (error) {
-          log(`Notifications d’état indisponibles : ${error.message}`, 'WARN');
+          log(`State notifications unavailable: ${error.message}`, 'WARN');
           this.stateCharacteristic = null;
         }
       }
 
-      await this.enqueueControl('bouton vitesse', () => this.writeCharacteristic(this.speedKnobCharacteristic, encoder.encode('false')));
-      await this.enqueueControl('compensation latence', () => this.writeCharacteristic(this.latencyCharacteristic, encoder.encode('true')));
+      await this.enqueueControl('speed knob', () => this.writeCharacteristic(this.speedKnobCharacteristic, encoder.encode('false')));
+      await this.enqueueControl('latency compensation', () => this.writeCharacteristic(this.latencyCharacteristic, encoder.encode('true')));
       await applyRememberedMotorSettings();
       setBadge(ui.ossmBadge, this.device.name || t('ossm.connected'), 'good');
-      log('OSSM connecté, mode Streaming actif, compensation de latence activée.');
+      log('OSSM connected, Streaming mode active, latency compensation enabled.');
     } catch (error) {
       await this.disconnect({ silent: true });
       throw error;
@@ -379,7 +379,7 @@ class OssmStreamingBle {
         if (learned) saveMotorSettings();
       }
     } catch (error) {
-      log(`État OSSM JSON invalide : ${error.message}`, 'WARN');
+      log(`Invalid OSSM state JSON: ${error.message}`, 'WARN');
     }
   }
 
@@ -413,7 +413,7 @@ class OssmStreamingBle {
       })
       .catch((error) => {
         flight.record('stream_exception', { command, error: error?.message || String(error), metadata: enrichedMetadata });
-        log(`Échec ${command} : ${error.message}`, 'ERR');
+        log(`${command} failed: ${error.message}`, 'ERR');
         return { status: 'error', error };
       });
   }
@@ -425,7 +425,7 @@ class OssmStreamingBle {
   async setParameter(name, value) {
     const command = `set:${name}:${value}`;
     await this.enqueueControl(command, () => this.writeCommandRaw(command));
-    log(`Réglage OSSM : ${command}`);
+    log(`OSSM setting: ${command}`);
   }
 
   onOperationError(error, item) {
@@ -434,21 +434,21 @@ class OssmStreamingBle {
     this.errorTimes = this.errorTimes.filter((time) => now - time <= BLE_ERROR_WINDOW_MS);
     this.errorTimes.push(now);
     scheduler.writeErrors += 1;
-    this.clearPendingStream('erreur BLE');
+    this.clearPendingStream('BLE error');
     if (this.errorTimes.length >= BLE_ERROR_LIMIT) {
-      disarm('erreurs BLE répétées');
-      log(`${this.errorTimes.length} erreurs BLE en moins de ${BLE_ERROR_WINDOW_MS / 1000} s : automatisme désarmé.`, 'ERR');
+      disarm('repeated BLE errors');
+      log(`${this.errorTimes.length} BLE errors in under ${BLE_ERROR_WINDOW_MS / 1000} s: automation disarmed.`, 'ERR');
       return;
     }
     scheduler.recoverAfterBleError();
   }
 
   async disconnect({ silent = false } = {}) {
-    disarm('déconnexion OSSM');
-    this.clearPendingStream('déconnexion');
+    disarm('OSSM disconnecting');
+    this.clearPendingStream('disconnecting');
     try {
       if (this.commandCharacteristic && this.connected) {
-        await this.enqueueControl('arrêt déconnexion', () => this.writeCommandRaw('set:speed:0'), { clearPendingStream: true });
+        await this.enqueueControl('stop before disconnecting', () => this.writeCommandRaw('set:speed:0'), { clearPendingStream: true });
       }
     } catch {}
     try {
@@ -465,10 +465,10 @@ class OssmStreamingBle {
     this.stateCharacteristic = null;
     this.speedKnobCharacteristic = null;
     this.latencyCharacteristic = null;
-    this.arbiter.reset('déconnexion');
+    this.arbiter.reset('disconnecting');
     setBadge(ui.ossmBadge, t('ossm.disconnected'), 'neutral');
-    disarm('OSSM déconnecté');
-    if (wasConnected && !silent) log('OSSM déconnecté.');
+    disarm('OSSM disconnected');
+    if (wasConnected && !silent) log('OSSM disconnected.');
   }
 }
 
@@ -517,7 +517,7 @@ class RdScheduler {
   }
 
   seekTo(seconds, reason = '') {
-    ossm.clearPendingStream(reason || 'repositionnement');
+    ossm.clearPendingStream(reason || 'repositioning');
     const actions = this.activeActions();
     const currentTimeMs = Math.max(0, seconds * 1000);
     const snapshot = segmentSnapshot(actions, currentTimeMs, ui.reverseMode.checked);
@@ -529,7 +529,7 @@ class RdScheduler {
     if (reason) {
       this.resyncs += 1;
       ui.resyncCount.textContent = String(this.resyncs);
-      log(`Repositionnement script à ${formatTime(seconds)} (index ${this.currentIndex}, ${reason}).`);
+      log(`Script repositioned to ${formatTime(seconds)} (index ${this.currentIndex}, ${reason}).`);
     }
   }
 
@@ -537,7 +537,7 @@ class RdScheduler {
     if (this.timer || streamPark.active || this.recoveryTimer || this.seekSettleTimer) return;
     this.timer = setInterval(() => this.tick(), 2);
     flight.record('scheduler_start', { index: this.currentIndex, videoSeconds: Number(clock.nowAt().toFixed(6)) });
-    log('Scheduler R+D démarré (2 ms).');
+    log('R+D scheduler started (2 ms).');
   }
 
   stop() {
@@ -545,7 +545,7 @@ class RdScheduler {
     clearInterval(this.timer);
     this.timer = null;
     flight.record('scheduler_stop', { index: this.currentIndex, videoSeconds: Number(clock.nowAt().toFixed(6)) });
-    log('Scheduler arrêté.');
+    log('Scheduler stopped.');
   }
 
   tick() {
@@ -588,7 +588,7 @@ class RdScheduler {
 
   suspendForClockCandidate() {
     this.stop();
-    ossm.clearPendingStream('écart horloge à confirmer');
+    ossm.clearPendingStream('clock jump awaiting confirmation');
     if (this.seekSettleTimer) clearTimeout(this.seekSettleTimer);
     this.seekSettleTimer = null;
   }
@@ -602,7 +602,7 @@ class RdScheduler {
     this.stop();
     if (this.seekSettleTimer) clearTimeout(this.seekSettleTimer);
     this.seekSettleTimer = null;
-    this.seekTo(seconds, 'seek HereSphere confirmé');
+    this.seekTo(seconds, 'confirmed player seek');
     if (!armed || !ossm.connected || !clock.isPlaying() || streamPark.active) return;
     this.start();
   }
@@ -610,11 +610,11 @@ class RdScheduler {
   recoverAfterBleError() {
     if (this.recoveryTimer || !armed) return;
     this.stop();
-    ossm.clearPendingStream('récupération BLE');
+    ossm.clearPendingStream('BLE recovery');
     this.recoveryTimer = setTimeout(() => {
       this.recoveryTimer = null;
       if (!armed || !ossm.connected || !clock.isPlaying() || streamPark.active) return;
-      this.seekTo(clock.nowAt(), 'récupération BLE');
+      this.seekTo(clock.nowAt(), 'BLE recovery');
       this.start();
     }, BLE_RECOVERY_DELAY_MS);
   }
@@ -682,7 +682,7 @@ class StreamingParkController {
     this.paused = true;
     this.resumeRequested = false;
     scheduler.stop();
-    ossm.clearPendingStream('pause HereSphere');
+    ossm.clearPendingStream('player paused');
     this.clearDelay();
 
     if (initial) {
@@ -692,20 +692,20 @@ class StreamingParkController {
 
     if (!ui.parkOnPause.checked) {
       this.pendingReentry = null;
-      log('HereSphere en pause : maintien de la position courante, sans auto-park.');
+      log('Player paused: holding the current position, no auto-park.');
       return;
     }
 
     this.pendingReentry = this.captureReentryTarget();
-    if (this.active && this.phase === 'reentry') this.cancelActiveTracking('nouvelle pause pendant la reprise douce');
+    if (this.active && this.phase === 'reentry') this.cancelActiveTracking('paused again during gentle re-entry');
     if (this.active && this.phase === 'park') return;
     if (!armed || !ossm.connected || manualStopLatched) return;
 
     this.delayTimer = setTimeout(() => {
       this.delayTimer = null;
-      this.startPark({ reason: 'pause HereSphere' });
+      this.startPark({ reason: 'player paused' });
     }, STREAM_PARK_DELAY_MS);
-    log(`Pause avec auto-park : retour bas programmé après ${STREAM_PARK_DELAY_MS} ms.`);
+    log(`Pause with auto-park: returning to the bottom in ${STREAM_PARK_DELAY_MS} ms.`);
   }
 
   onVideoStopped({ wasArmed = false } = {}) {
@@ -720,12 +720,12 @@ class StreamingParkController {
     this.resumeRequested = false;
     this.pendingReentry = null;
     scheduler.stop();
-    ossm.clearPendingStream('sortie vidéo HereSphere');
+    ossm.clearPendingStream('video closed');
     this.clearDelay();
-    if (this.active && this.phase === 'reentry') this.cancelActiveTracking('sortie vidéo pendant reprise douce');
+    if (this.active && this.phase === 'reentry') this.cancelActiveTracking('video closed during gentle re-entry');
     if (this.active && this.phase === 'park') return;
     if (!wasArmed || !ossm.connected || manualStopLatched) return;
-    this.startPark({ force: true, reason: 'sortie vidéo HereSphere' });
+    this.startPark({ force: true, reason: 'video closed' });
   }
 
   onPlay() {
@@ -744,8 +744,8 @@ class StreamingParkController {
     if (this.active && this.phase === 'park') {
       this.resumeRequested = true;
       log(this.pendingReentry
-        ? 'Lecture reprise pendant le parking : reprise douce dès que le bras est en bas.'
-        : 'Lecture reprise pendant le parking : reprise du script après le retour bas.', 'WARN');
+        ? 'Playback resumed while parking: gentle re-entry will start once the arm is at the bottom.'
+        : 'Playback resumed while parking: the script will resume once the arm is at the bottom.', 'WARN');
       return;
     }
 
@@ -754,10 +754,10 @@ class StreamingParkController {
       this.startGentleReentry();
       return;
     }
-    this.resumeNow('reprise HereSphere');
+    this.resumeNow('player resumed');
   }
 
-  async startPark({ force = false, reason = 'parking Streaming' } = {}) {
+  async startPark({ force = false, reason = 'Streaming park' } = {}) {
     if (this.active || !ossm.connected || manualStopLatched || (!armed && !force)) return;
     const token = ++this.runToken;
     this.active = true;
@@ -765,7 +765,7 @@ class StreamingParkController {
     this.resumeRequested = false;
     updateGlobalState();
     scheduler.stop();
-    ossm.clearPendingStream('parking Streaming');
+    ossm.clearPendingStream('Streaming park');
 
     const rawTarget = STREAM_PARK_RAW_TARGET;
     flight.record('park_start', {
@@ -775,7 +775,7 @@ class StreamingParkController {
       reason,
       videoSeconds: Number(clock.nowAt().toFixed(6))
     });
-    log(`Auto-park : cible bas du rail ${rawTarget}, durée ${STREAM_PARK_DURATION_MS} ms.`, 'WARN');
+    log(`Auto-park: target bottom of rail ${rawTarget}, duration ${STREAM_PARK_DURATION_MS} ms.`, 'WARN');
     const result = await ossm.sendStreamPosition(rawTarget, STREAM_PARK_DURATION_MS, { kind: 'park', reason });
     if (token !== this.runToken) return;
     if (result.status !== 'ok') {
@@ -783,7 +783,7 @@ class StreamingParkController {
       this.phase = '';
       this.pendingReentry = null;
       updateGlobalState();
-      log('Auto-park non transmis ; la machine reste sans nouvelle commande et la reprise douce est annulée.', 'ERR');
+      log('Auto-park was not sent; the machine gets no new command and gentle re-entry is cancelled.', 'ERR');
       return;
     }
 
@@ -807,7 +807,7 @@ class StreamingParkController {
     updateGlobalState();
     if (!this.resumeRequested || this.paused) return;
     if (this.pendingReentry && ui.parkOnPause.checked) this.startGentleReentry();
-    else this.resumeNow('parking Streaming');
+    else this.resumeNow('Streaming park');
   }
 
   async startGentleReentry() {
@@ -816,7 +816,7 @@ class StreamingParkController {
     const durationMs = computeGentleReentryDurationMs(STREAM_PARK_RAW_TARGET, target.rawTarget, Number(ui.reentrySpeed.value));
     if (durationMs <= 0) {
       this.pendingReentry = null;
-      this.resumeNow('reprise douce inutile');
+      this.resumeNow('gentle re-entry not needed');
       return;
     }
 
@@ -826,14 +826,14 @@ class StreamingParkController {
     this.resumeRequested = false;
     updateGlobalState();
     scheduler.stop();
-    ossm.clearPendingStream('reprise douce');
+    ossm.clearPendingStream('gentle re-entry');
     flight.record('reentry_start', {
       ...target,
       durationMs,
       speedPercentPerSecond: Number(ui.reentrySpeed.value),
       videoSeconds: Number(clock.nowAt().toFixed(6))
     });
-    log(`Reprise douce : déplacement vers ${Math.round(target.rawTarget)} en ${durationMs} ms ; le script attend.`, 'WARN');
+    log(`Gentle re-entry: moving to ${Math.round(target.rawTarget)} over ${durationMs} ms; the script is waiting.`, 'WARN');
     const result = await ossm.sendStreamPosition(target.rawTarget, durationMs, {
       kind: 'reentry',
       sourceAt: target.sourceAt,
@@ -845,7 +845,7 @@ class StreamingParkController {
       this.phase = '';
       this.pendingReentry = null;
       updateGlobalState();
-      log('Reprise douce non transmise ; le script reste suspendu.', 'ERR');
+      log('Gentle re-entry was not sent; the script stays suspended.', 'ERR');
       return;
     }
 
@@ -866,7 +866,7 @@ class StreamingParkController {
       videoSeconds: Number(clock.nowAt().toFixed(6))
     });
     updateGlobalState();
-    if (!this.paused) this.resumeNow('fin reprise douce');
+    if (!this.paused) this.resumeNow('gentle re-entry finished');
   }
 
   resumeNow(reason) {
@@ -908,6 +908,9 @@ let loadedVideoKey = '';
 let scriptLibraryRoot = '';
 let autoLoadGeneration = 0;
 let lastAutoArmFailure = '';
+let playerSource = 'heresphere';
+let playerStatus = null;
+let hereSphereConnectGeneration = 0;
 let hereSphereConnected = false;
 let hereSphereAutoConnectBusy = false;
 let manualHereSphereDisconnect = false;
@@ -1020,13 +1023,13 @@ function disarm(reason = '') {
   const wasActive = armed || Boolean(scheduler.timer) || streamPark.active;
   armed = false;
   scheduler.stop();
-  ossm.clearPendingStream(reason || 'désarmement');
+  ossm.clearPendingStream(reason || 'disarming');
   streamPark.onDisarm({ preserveActive: ossm.connected });
   updateGlobalState();
-  if (reason && wasActive) log(`Désarmement : ${reason}.`, 'WARN');
+  if (reason && wasActive) log(`Disarmed: ${reason}.`, 'WARN');
 }
 
-function clearLoadedScript(statusText = 'Aucun script') {
+function clearLoadedScript(statusText = 'No script') {
   parsedScript = null;
   loadedVideoKey = '';
   scheduler.setScript({ actions: [], simpleActions: [] });
@@ -1038,7 +1041,7 @@ function clearLoadedScript(statusText = 'Aucun script') {
   setBadge(ui.scriptBadge, statusText, 'neutral');
 }
 
-function displayLoadedScript(parsed, displayName, matchMode = 'Manuel') {
+function displayLoadedScript(parsed, displayName, matchMode = 'Manual') {
   parsedScript = parsed;
   scheduler.setScript(parsedScript);
   ui.scriptName.textContent = displayName;
@@ -1058,7 +1061,7 @@ function updateLibrarySummary(summary) {
 }
 
 function matchModeLabel(priority) {
-  return priority === 'video-filename' ? 'Nom complet' : 'Nom sans extension';
+  return priority === 'video-filename' ? 'Full name' : 'Name without extension';
 }
 
 function setAutoMatchStatus(text, tone = 'neutral') {
@@ -1071,10 +1074,10 @@ async function tryAutomaticArm(reason) {
   try {
     arm();
     lastAutoArmFailure = '';
-    log(`Armement automatique effectué (${reason}).`);
+    log(`Armed automatically (${reason}).`);
   } catch (error) {
     if (lastAutoArmFailure !== error.message) {
-      log(`Armement automatique en attente : ${error.message}`, 'WARN');
+      log(`Automatic arming is waiting: ${error.message}`, 'WARN');
       lastAutoArmFailure = error.message;
     }
   }
@@ -1083,7 +1086,7 @@ async function tryAutomaticArm(reason) {
 async function resolveAndLoadVideoScript(videoSource) {
   if (!videoSource) return;
   const generation = ++autoLoadGeneration;
-  disarm('changement ou détection de vidéo HereSphere');
+  disarm('video changed or detected');
   clearLoadedScript(t('status.searchingScript'));
   setAutoMatchStatus(t('status.autoSearching'));
 
@@ -1103,14 +1106,14 @@ async function resolveAndLoadVideoScript(videoSource) {
     if (result.status === 'none') {
       setAutoMatchStatus(t('status.noScriptFor', { name: result.fileName }), 'warn');
       setBadge(ui.scriptBadge, t('status.noMatch'), 'warn');
-      log(`Aucun funscript correspondant à la vidéo : ${result.fileName}.`, 'WARN');
+      log(`No funscript matches the video: ${result.fileName}.`, 'WARN');
       return;
     }
     if (result.status === 'ambiguous') {
       const names = result.matches.map((item) => item.relativePath).join(' | ');
       setAutoMatchStatus(t('status.ambiguousCount', { count: result.matches.length }), 'bad');
       setBadge(ui.scriptBadge, t('status.ambiguous'), 'bad');
-      log(`Plusieurs funscripts correspondent à ${result.fileName} : ${names}`, 'ERR');
+      log(`Several funscripts match ${result.fileName}: ${names}`, 'ERR');
       return;
     }
 
@@ -1119,24 +1122,24 @@ async function resolveAndLoadVideoScript(videoSource) {
     displayLoadedScript(parsed, result.match.relativePath, matchModeLabel(result.priority));
     loadedVideoKey = videoSource;
     setAutoMatchStatus(t('status.autoLoaded', { name: result.match.relativePath }), 'good');
-    log(`Funscript chargé automatiquement : ${result.match.relativePath}, ${parsed.actions.length} actions, ${parsed.simpleActions.length} simplifiées.`);
-    await tryAutomaticArm('script correspondant chargé');
+    log(`Funscript loaded automatically: ${result.match.relativePath}, ${parsed.actions.length} actions, ${parsed.simpleActions.length} simplified.`);
+    await tryAutomaticArm('matching script loaded');
   } catch (error) {
     if (generation !== autoLoadGeneration) return;
-    clearLoadedScript('Erreur automatique');
+    clearLoadedScript('Automatic load error');
     setAutoMatchStatus(t('status.error', { message: error.message }), 'bad');
-    log(`Chargement automatique impossible : ${error.message}`, 'ERR');
+    log(`Automatic loading failed: ${error.message}`, 'ERR');
   }
 }
 
 function canArm() {
-  if (manualStopLatched) throw new Error('Arrêt manuel actif.');
-  if (!ossm.connected) throw new Error('OSSM non connecté.');
-  if (!parsedScript) throw new Error('Aucun funscript chargé.');
-  if (!clock.timestamp) throw new Error('Aucun timestamp HereSphere reçu.');
-  if (!clock.isReady()) throw new Error('Validation de la nouvelle session HereSphere en cours.');
-  if (clock.ageMs() > STALE_TIMESTAMP_MS) throw new Error('Timestamps HereSphere périmés.');
-  if (Math.abs(clock.speed() - 1) > 0.001) throw new Error('Cette version accepte uniquement une lecture HereSphere à 1,000×.');
+  if (manualStopLatched) throw new Error('Manual stop is active.');
+  if (!ossm.connected) throw new Error('OSSM is not connected.');
+  if (!parsedScript) throw new Error('No funscript loaded.');
+  if (!clock.timestamp) throw new Error(`No timestamp received from ${playerName()}.`);
+  if (!clock.isReady()) throw new Error(`Validating the new ${playerName()} session.`);
+  if (clock.ageMs() > STALE_TIMESTAMP_MS) throw new Error(`${playerName()} timestamps are out of date.`);
+  if (Math.abs(clock.speed() - 1) > 0.001) throw new Error('This version only supports playback at 1.000×.');
 }
 
 function arm() {
@@ -1145,7 +1148,7 @@ function arm() {
   armed = true;
   scheduler.seekTo(clock.nowAt());
   updateGlobalState();
-  log('Streaming armé. Les commandes suivent désormais HereSphere.', 'WARN');
+  log('Streaming armed. Commands now follow the video player.', 'WARN');
   if (clock.isPlaying()) streamPark.onPlay();
   else streamPark.onPause({ initial: true });
 }
@@ -1208,21 +1211,21 @@ for (const name of ['minDepth', 'maxDepth']) {
 
 ui.simpleMode.addEventListener('change', () => {
   savePlaybackSettings();
-  disarm('changement du mode Simplified');
-  if (parsedScript) scheduler.seekTo(clock.nowAt(), 'changement Simplified');
-  tryAutomaticArm('changement Simplified');
+  disarm('Simplified mode changed');
+  if (parsedScript) scheduler.seekTo(clock.nowAt(), 'Simplified changed');
+  tryAutomaticArm('Simplified changed');
 });
 ui.reverseMode.addEventListener('change', () => {
   savePlaybackSettings();
-  disarm('changement du sens Reverse');
-  tryAutomaticArm('changement Reverse');
+  disarm('Reverse direction changed');
+  tryAutomaticArm('Reverse changed');
 });
 
 ui.parkOnPause.addEventListener('change', () => {
   ui.reentrySpeed.disabled = !ui.parkOnPause.checked;
   streamPark.onPauseOptionChanged(ui.parkOnPause.checked);
   savePlaybackSettings();
-  log(ui.parkOnPause.checked ? 'Auto-park à la pause avec reprise douce activé.' : 'Pause normale : maintien de position activé.');
+  log(ui.parkOnPause.checked ? 'Park on pause with gentle re-entry enabled.' : 'Normal pause: holding position enabled.');
 });
 ui.reentrySpeed.addEventListener('input', () => {
   const value = clamp(Math.round(Number(ui.reentrySpeed.value) || 15), 10, 40);
@@ -1238,16 +1241,16 @@ ui.scriptFile.addEventListener('change', async () => {
   const file = ui.scriptFile.files?.[0];
   if (!file) return;
   try {
-    disarm('chargement manuel d’un funscript');
+    disarm('manual funscript load');
     const parsed = parseFunscript(await file.text());
-    displayLoadedScript(parsed, file.name, 'Manuel');
+    displayLoadedScript(parsed, file.name, 'Manual');
     loadedVideoKey = '';
     setAutoMatchStatus(t('status.manualLoaded'));
-    log(`Funscript chargé manuellement : ${file.name}, ${parsed.actions.length} actions, ${parsed.simpleActions.length} simplifiées.`);
+    log(`Funscript loaded manually: ${file.name}, ${parsed.actions.length} actions, ${parsed.simpleActions.length} simplified.`);
   } catch (error) {
-    clearLoadedScript('Script invalide');
+    clearLoadedScript('Invalid script');
     setBadge(ui.scriptBadge, t('status.invalidScript'), 'bad');
-    log(`Funscript refusé : ${error.message}`, 'ERR');
+    log(`Funscript rejected: ${error.message}`, 'ERR');
   }
 });
 
@@ -1257,11 +1260,11 @@ ui.chooseScriptFolder.addEventListener('click', async () => {
     if (result.canceled) return;
     updateLibrarySummary(result);
     setAutoMatchStatus(t('status.indexed', { count: result.count }), 'good');
-    log(`Dossier réservoir sélectionné : ${result.root} (${result.count} funscript(s)).`);
+    log(`Script folder selected: ${result.root} (${result.count} funscript(s)).`);
     if (currentVideoKey) await resolveAndLoadVideoScript(currentVideoKey);
   } catch (error) {
-    setAutoMatchStatus(`Dossier inaccessible : ${error.message}`, 'bad');
-    log(`Sélection du dossier impossible : ${error.message}`, 'ERR');
+    setAutoMatchStatus(`Folder unavailable: ${error.message}`, 'bad');
+    log(`Could not select the folder: ${error.message}`, 'ERR');
   }
 });
 
@@ -1270,11 +1273,11 @@ ui.refreshScriptFolder.addEventListener('click', async () => {
     const result = await window.desktopBridge.scripts.refresh();
     updateLibrarySummary(result);
     setAutoMatchStatus(t('status.reindexed', { count: result.count }), 'good');
-    log(`Réservoir actualisé : ${result.count} funscript(s).`);
+    log(`Script folder refreshed: ${result.count} funscript(s).`);
     if (currentVideoKey) await resolveAndLoadVideoScript(currentVideoKey);
   } catch (error) {
-    setAutoMatchStatus(`Actualisation impossible : ${error.message}`, 'bad');
-    log(`Actualisation du réservoir impossible : ${error.message}`, 'ERR');
+    setAutoMatchStatus(`Refresh failed: ${error.message}`, 'bad');
+    log(`Could not refresh the script folder: ${error.message}`, 'ERR');
   }
 });
 
@@ -1291,7 +1294,7 @@ function handleHereSphereVideoCleared(timestamp) {
   const wasArmed = armed;
   armed = false;
   scheduler.stop();
-  ossm.clearPendingStream('sortie vidéo HereSphere');
+  ossm.clearPendingStream('video closed');
   streamPark.onVideoStopped({ wasArmed });
   currentVideoKey = '';
   autoLoadGeneration += 1;
@@ -1304,10 +1307,10 @@ function handleHereSphereVideoCleared(timestamp) {
   ui.playbackSpeed.textContent = '0.000×';
   updateGlobalState();
   flight.record('heresphere_video_cleared', { previousVideo, wasArmed, timestamp });
-  log(`HereSphere : vidéo fermée (${previousVideo}). Auto-park vers le bas${wasArmed ? ' déclenché' : ' non nécessaire'}.`, 'WARN');
+  log(`${playerName()}: video closed (${previousVideo}). Auto-park to the bottom ${wasArmed ? 'triggered' : 'not needed'}.`, 'WARN');
 }
 
-function invalidateHereSphereSession(reason = 'HereSphere indisponible') {
+function invalidateHereSphereSession(reason = 'player unavailable') {
   if (hereSphereSessionInvalidated) return;
   hereSphereSessionInvalidated = true;
   disarm(reason);
@@ -1316,43 +1319,112 @@ function invalidateHereSphereSession(reason = 'HereSphere indisponible') {
   ui.clockCorrection.textContent = '—';
 }
 
-async function autoConnectHereSphere(reason = 'démarrage', { force = false } = {}) {
+const PLAYER_NAMES = Object.freeze({ heresphere: 'HereSphere', potplayer: 'PotPlayer' });
+
+function playerName() {
+  return PLAYER_NAMES[playerSource];
+}
+
+// PotPlayer's clock is read locally with little jitter, but it may start late or be moved by small seeks,
+// so smaller deviations are confirmed and corrected than over HereSphere's network stream.
+const CLOCK_TUNING = Object.freeze({
+  heresphere: { softDeadbandMs: clock.softDeadbandMs, seekConfirmMs: clock.seekConfirmMs, seekCoherenceMs: clock.seekCoherenceMs },
+  potplayer: { softDeadbandMs: 30, seekConfirmMs: 200, seekCoherenceMs: 120 }
+});
+
+function updatePlayerUi() {
+  ui.playerSource.value = playerSource;
+  ui.playerTitle.textContent = playerName();
+  ui.playerHelp.textContent = t(playerSource === 'potplayer' ? 'player.helpPotplayer' : 'player.helpHeresphere');
+  ui.hsNetworkFields.hidden = playerSource !== 'heresphere';
+  if (playerStatus?.messageKey) ui.hsBadge.textContent = t(playerStatus.messageKey);
+}
+
+async function selectPlayerSource(source, { persist = true } = {}) {
+  const previous = playerSource;
+  if (source !== previous) {
+    disarm('video player changed');
+    // Ignore the outcome of a connection attempt still pending on the previous player.
+    hereSphereConnectGeneration += 1;
+    hereSphereAutoConnectBusy = false;
+  }
+  const result = await window.desktopBridge.player.setSource(source);
+  playerSource = result.source;
+  if (playerSource !== previous) {
+    hereSphereSessionInvalidated = true;
+    hereSphereConnected = false;
+    playerStatus = null;
+    lastHereSphereConnectError = '';
+    lastTimestampRejection = '';
+    autoLoadGeneration += 1;
+    currentVideoKey = '';
+    clearLoadedScript(t('script.none'));
+    clock.reset();
+    ui.videoPath.textContent = '—';
+    ui.playerState.textContent = '—';
+    ui.clockCorrection.textContent = '—';
+  }
+  Object.assign(clock, CLOCK_TUNING[playerSource]);
+  updatePlayerUi();
+  if (persist) await window.desktopBridge.settings.set('playerSource', playerSource);
+}
+
+async function autoConnectHereSphere(reason = 'startup', { force = false } = {}) {
   if ((manualHereSphereDisconnect && !force) || hereSphereAutoConnectBusy) return;
+  const generation = ++hereSphereConnectGeneration;
   hereSphereAutoConnectBusy = true;
   if (force) manualHereSphereDisconnect = false;
   setBadge(ui.hsBadge, t('hs.searching'), 'warn');
   ui.hsHost.value = t('hs.searching');
   try {
-    const preferredHost = localStorage.getItem(HERESPHERE_HOST_STORAGE_KEY) || '';
+    const preferredHost = playerSource === 'heresphere' ? localStorage.getItem(HERESPHERE_HOST_STORAGE_KEY) || '' : '';
     const result = await window.desktopBridge.hereSphere.autoConnect({ preferredHost, force });
+    if (generation !== hereSphereConnectGeneration) return;
+    lastHereSphereConnectError = '';
+    if (!result.host) {
+      log(`Now following ${playerName()} (${reason}).`);
+      return;
+    }
     ui.hsHost.value = result.host;
     localStorage.setItem(HERESPHERE_HOST_STORAGE_KEY, result.host);
-    lastHereSphereConnectError = '';
-    log(`Session HereSphere ouverte vers ${result.host}:${result.port} (${reason}).`);
+    log(`HereSphere session opened to ${result.host}:${result.port} (${reason}).`);
   } catch (error) {
-    ui.hsHost.value = localStorage.getItem(HERESPHERE_HOST_STORAGE_KEY) || 'Non détecté';
+    if (generation !== hereSphereConnectGeneration) return;
+    ui.hsHost.value = localStorage.getItem(HERESPHERE_HOST_STORAGE_KEY) || 'Not detected';
     if (lastHereSphereConnectError !== error.message) {
-      log(`Recherche HereSphere : ${error.message}`, 'WARN');
+      log(`${playerName()} search: ${error.message}`, 'WARN');
       lastHereSphereConnectError = error.message;
     }
   } finally {
-    hereSphereAutoConnectBusy = false;
+    if (generation === hereSphereConnectGeneration) hereSphereAutoConnectBusy = false;
   }
 }
 
+ui.playerSource.addEventListener('change', async () => {
+  try {
+    await selectPlayerSource(ui.playerSource.value);
+    manualHereSphereDisconnect = false;
+    await autoConnectHereSphere('player changed');
+  } catch (error) {
+    updatePlayerUi();
+    log(`Could not change player: ${error.message}`, 'ERR');
+  }
+});
+
 ui.hsConnect.addEventListener('click', () => {
-  autoConnectHereSphere('commande utilisateur', { force: true });
+  autoConnectHereSphere('user request', { force: true });
 });
 ui.hsDisconnect.addEventListener('click', () => {
   manualHereSphereDisconnect = true;
-  invalidateHereSphereSession('déconnexion HereSphere demandée');
+  invalidateHereSphereSession('player disconnection requested');
   window.desktopBridge.hereSphere.disconnect();
 });
 
 window.desktopBridge.hereSphere.onStatus((status) => {
   const waitingStates = ['connecting', 'discovering', 'awaiting-data', 'reconnecting'];
   const tone = status.state === 'connected' ? 'good' : waitingStates.includes(status.state) ? 'warn' : status.state === 'error' ? 'bad' : 'neutral';
-  setBadge(ui.hsBadge, status.message || status.state, tone);
+  playerStatus = status;
+  setBadge(ui.hsBadge, status.messageKey ? t(status.messageKey) : status.message || status.state, tone);
   if (status.host) {
     ui.hsHost.value = status.host;
     if (status.state === 'connected') localStorage.setItem(HERESPHERE_HOST_STORAGE_KEY, status.host);
@@ -1365,7 +1437,7 @@ window.desktopBridge.hereSphere.onStatus((status) => {
     return;
   }
 
-  if (status.state !== 'error') invalidateHereSphereSession('HereSphere indisponible');
+  if (status.state !== 'error') invalidateHereSphereSession(`${playerName()} unavailable`);
 });
 window.desktopBridge.hereSphere.onLog((message) => log(message));
 window.desktopBridge.hereSphere.onTimestamp((timestamp) => {
@@ -1401,9 +1473,9 @@ window.desktopBridge.hereSphere.onTimestamp((timestamp) => {
 
   if (!update.accepted) {
     if (update.seekCandidate && parsedScript) scheduler.suspendForClockCandidate();
-    const rejection = update.invalid ? `invalide:${update.reason}` : 'saut à confirmer';
+    const rejection = update.invalid ? `invalid: ${update.reason}` : 'jump awaiting confirmation';
     if (lastTimestampRejection !== rejection) {
-      log(`Timestamp HereSphere mis en quarantaine (${rejection}).`, 'WARN');
+      log(`${playerName()} timestamp quarantined (${rejection}).`, 'WARN');
       lastTimestampRejection = rejection;
     }
     return;
@@ -1413,14 +1485,14 @@ window.desktopBridge.hereSphere.onTimestamp((timestamp) => {
   ui.clockCorrection.textContent = `${update.correctionMs >= 0 ? '+' : ''}${update.correctionMs.toFixed(1)} ms`;
 
   if (key && key !== previousVideoKey) {
-    if (previousVideoKey) log(`Nouvelle vidéo détectée : ${key}`, 'WARN');
+    if (previousVideoKey) log(`New video detected: ${key}`, 'WARN');
     currentVideoKey = key;
     resolveAndLoadVideoScript(key);
   }
 
   if (update.speedChanged && Math.abs(clock.speed() - 1) > 0.001) {
-    disarm('vitesse HereSphere différente de 1×');
-    log(`Vitesse HereSphere ${clock.speed()}× non prise en charge.`, 'WARN');
+    disarm('playback speed is not 1×');
+    log(`${playerName()} speed ${clock.speed()}× is not supported.`, 'WARN');
   }
 
   if (update.seekDetected && parsedScript) scheduler.settleAfterSeek(clock.nowAt());
@@ -1429,18 +1501,18 @@ window.desktopBridge.hereSphere.onTimestamp((timestamp) => {
   if (update.stateChanged) {
     if (clock.isPlaying()) {
       streamPark.onPlay();
-      log('HereSphere : lecture.');
+      log(`${playerName()}: playing.`);
     } else {
       streamPark.onPause();
-      log('HereSphere : pause.');
+      log(`${playerName()}: paused.`);
     }
   }
 
-  ui.videoPath.textContent = key || '—';
+  ui.videoPath.textContent = timestamp.displayPath || key || '—';
   ui.playerState.textContent = clock.isPlaying() ? t('player.playing') : t('player.paused', { state: timestamp.playerState });
   ui.playbackSpeed.textContent = `${clock.speed().toFixed(3)}×`;
   if (!armed && parsedScript && loadedVideoKey === currentVideoKey) {
-    tryAutomaticArm(update.becameReady ? 'session HereSphere validée' : 'timestamp HereSphere reçu');
+    tryAutomaticArm(update.becameReady ? 'player session validated' : 'player timestamp received');
   }
 });
 
@@ -1448,23 +1520,23 @@ ui.ossmConnect.addEventListener('click', async () => {
   try {
     setBadge(ui.ossmBadge, t('ossm.connecting'), 'warn');
     await ossm.connect();
-    await tryAutomaticArm('connexion OSSM');
+    await tryAutomaticArm('OSSM connected');
   } catch (error) {
     setBadge(ui.ossmBadge, t('ossm.connectionFailed'), 'bad');
-    log(`Connexion OSSM échouée : ${error.message}`, 'ERR');
+    log(`OSSM connection failed: ${error.message}`, 'ERR');
   }
 });
 ui.ossmDisconnect.addEventListener('click', () => ossm.disconnect());
 ui.disarmButton.addEventListener('click', () => {
   manualStopLatched = true;
-  disarm('arrêt manuel utilisateur');
+  disarm('manual stop by user');
 });
 ui.resumeAutoButton.addEventListener('click', async () => {
   manualStopLatched = false;
   updateGlobalState();
-  log('Automatisme réactivé.');
+  log('Automation resumed.');
   if (currentVideoKey && !parsedScript) await resolveAndLoadVideoScript(currentVideoKey);
-  await tryAutomaticArm('réactivation utilisateur');
+  await tryAutomaticArm('resumed by user');
 });
 ui.clearLog.addEventListener('click', () => { ui.log.textContent = ''; });
 ui.logsEnabled.addEventListener('change', async () => {
@@ -1473,10 +1545,10 @@ ui.logsEnabled.addEventListener('change', async () => {
     await flight.flush();
     const status = await window.desktopBridge.flight.setEnabled(ui.logsEnabled.checked);
     applyDiagnosticLogStatus(status);
-    log(status.enabled ? 'Journaux de diagnostic activés.' : 'Journaux de diagnostic désactivés.');
+    log(status.enabled ? 'Diagnostic logs enabled.' : 'Diagnostic logs disabled.');
   } catch (error) {
     ui.logsEnabled.checked = !ui.logsEnabled.checked;
-    log(`Modification des journaux impossible : ${error.message}`, 'ERR');
+    log(`Could not change the log setting: ${error.message}`, 'ERR');
   } finally {
     ui.logsEnabled.disabled = false;
   }
@@ -1487,7 +1559,7 @@ ui.openLogFolder.addEventListener('click', async () => {
     const info = await window.desktopBridge.flight.openFolder();
     applyDiagnosticLogStatus(info);
   } catch (error) {
-    log(`Ouverture du dossier des journaux impossible : ${error.message}`, 'ERR');
+    log(`Could not open the log folder: ${error.message}`, 'ERR');
   }
 });
 ui.purgeLogs.addEventListener('click', async () => {
@@ -1498,7 +1570,7 @@ ui.purgeLogs.addEventListener('click', async () => {
     applyDiagnosticLogStatus(status);
     log(t('log.purged'));
   } catch (error) {
-    log(`Suppression des journaux impossible : ${error.message}`, 'ERR');
+    log(`Could not delete the logs: ${error.message}`, 'ERR');
   }
 });
 
@@ -1532,7 +1604,7 @@ setInterval(() => {
   ui.videoTime.textContent = formatTime(clock.nowAt());
   const age = clock.ageMs();
   ui.timestampAge.textContent = Number.isFinite(age) ? `${Math.round(age)} ms` : '—';
-  if (armed && clock.isPlaying() && age > STALE_TIMESTAMP_MS) disarm('plus de timestamp HereSphere frais');
+  if (armed && clock.isPlaying() && age > STALE_TIMESTAMP_MS) disarm('no fresh player timestamp');
   if (armed && !clock.isPlaying()) scheduler.stop();
 }, 100);
 setInterval(refreshSleepBlockerStatus, 30000);
@@ -1570,7 +1642,7 @@ window.addEventListener('beforeunload', () => {
   flight.flush();
   window.desktopBridge.flight.flush().catch(() => {});
   manualHereSphereDisconnect = true;
-  disarm('fermeture application');
+  disarm('application closing');
   window.desktopBridge.hereSphere.disconnect();
   if (ossm.connected) ossm.disconnect({ silent: true });
 });
@@ -1580,29 +1652,29 @@ async function restoreScriptLibrary() {
     const restored = await window.desktopBridge.scripts.restoreFolder();
     if (restored.status === 'restored') {
       updateLibrarySummary(restored);
-      setAutoMatchStatus(`${restored.count} funscript(s) indexé(s) depuis la configuration persistante.`, 'good');
-      log(`Dossier réservoir restauré : ${restored.root} (${restored.count} funscript(s)).`);
+      setAutoMatchStatus(`${restored.count} funscript(s) indexed from the saved folder.`, 'good');
+      log(`Script folder restored: ${restored.root} (${restored.count} funscript(s)).`);
       return;
     }
     if (restored.status === 'unavailable') {
       updateLibrarySummary({ root: restored.root, count: 0 });
-      setAutoMatchStatus(`Dossier mémorisé inaccessible : ${restored.error}`, 'bad');
-      log(`Dossier réservoir mémorisé mais inaccessible : ${restored.root} (${restored.error}).`, 'WARN');
+      setAutoMatchStatus(`Saved folder unavailable: ${restored.error}`, 'bad');
+      log(`Saved script folder is unavailable: ${restored.root} (${restored.error}).`, 'WARN');
       return;
     }
     const legacyRoot = localStorage.getItem(SCRIPT_FOLDER_STORAGE_KEY);
     if (legacyRoot) {
       const summary = await window.desktopBridge.scripts.setFolder(legacyRoot);
       updateLibrarySummary(summary);
-      setAutoMatchStatus(`${summary.count} funscript(s) migré(s) vers la configuration persistante.`, 'good');
-      log(`Ancien dossier réservoir migré : ${summary.root} (${summary.count} funscript(s)).`);
+      setAutoMatchStatus(`${summary.count} funscript(s) moved to the saved settings.`, 'good');
+      log(`Previous script folder migrated: ${summary.root} (${summary.count} funscript(s)).`);
       return;
     }
     updateLibrarySummary({ root: '', count: 0 });
   } catch (error) {
     updateLibrarySummary({ root: '', count: 0 });
-    setAutoMatchStatus(`Restauration impossible : ${error.message}`, 'bad');
-    log(`Restauration du dossier réservoir impossible : ${error.message}`, 'WARN');
+    setAutoMatchStatus(`Restore failed: ${error.message}`, 'bad');
+    log(`Could not restore the script folder: ${error.message}`, 'WARN');
   }
 }
 
@@ -1636,6 +1708,7 @@ async function initializeLanguage() {
     const language = setLanguage(ui.languageSelect.value);
     await window.desktopBridge.settings.set('language', language);
     updateGlobalState();
+    updatePlayerUi();
     refreshSleepBlockerStatus();
     refreshDiagnosticLogStatus().catch(() => {});
   });
@@ -1646,6 +1719,7 @@ async function initializeLanguage() {
       await window.desktopBridge.settings.set('language', language);
       ui.languageDialog.close();
       updateGlobalState();
+      updatePlayerUi();
     });
   }
   if (!saved) ui.languageDialog.showModal();
@@ -1661,7 +1735,12 @@ try {
   flight.record('renderer_ready', { flightInfo, userAgent: navigator.userAgent });
 } catch (error) {
   ui.flightLogPath.textContent = t('log.none');
-  log(`Enregistreur de diagnostic indisponible : ${error.message}`, 'ERR');
+  log(`Diagnostic recorder unavailable: ${error.message}`, 'ERR');
 }
-restoreScriptLibrary().finally(() => autoConnectHereSphere('démarrage de l’application'));
+try {
+  await selectPlayerSource(await window.desktopBridge.settings.get('playerSource', 'heresphere'), { persist: false });
+} catch (error) {
+  log(`Could not select the player: ${error.message}`, 'ERR');
+}
+restoreScriptLibrary().finally(() => autoConnectHereSphere('application startup'));
 log(t('app.ready'));

@@ -64,6 +64,7 @@ output { color: #fff; font-variant-numeric: tabular-nums; }
 .subpanel > summary { color: #bfc8cf; font-size: 13px; }
 .subpanel[open] > summary { margin-bottom: 14px; }
 .form-row { display: grid; grid-template-columns: 1fr 180px; gap: 12px; }
+.form-row[hidden] { display: none; }
 label { color: #bfc8cf; font-size: 12px; }
 input[type="text"], input[type="number"] { width: 100%; margin-top: 6px; border: 1px solid #374149; background: #101519; color: #fff; border-radius: 8px; padding: 9px 10px; font: inherit; }
 input[readonly] { color: #aeb8c0; }

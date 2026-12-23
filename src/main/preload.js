@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('desktopBridge', {
     purge: () => ipcRenderer.invoke('flight-purge'),
     openFolder: () => ipcRenderer.invoke('flight-open-folder')
   },
+  player: {
+    setSource: (source) => ipcRenderer.invoke('player-set-source', source)
+  },
   hereSphere: {
     connect: (settings) => ipcRenderer.invoke('heresphere-connect', settings),
     autoConnect: (settings) => ipcRenderer.invoke('heresphere-auto-connect', settings),

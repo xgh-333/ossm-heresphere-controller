@@ -312,7 +312,7 @@ export class BleOperationArbiter {
   }
 
   enqueueControl(label, operation, { clearPendingStream = false, metadata = {} } = {}) {
-    if (clearPendingStream) this.clearPendingStream(`priorité ${label}`);
+    if (clearPendingStream) this.clearPendingStream(`priority: ${label}`);
     const item = this.makeItem('control', label, operation, metadata);
     this.controlQueue.push(item);
     this.onEvent({ event: 'enqueue_control', id: item.id, label, metadata, metrics: this.metrics() });

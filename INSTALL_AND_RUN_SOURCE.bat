@@ -10,6 +10,6 @@ call npm.cmd run start
 exit /b 0
 :error
 echo.
-echo Installation ou verification impossible.
+echo Installation or project check failed.
 pause
 exit /b 1

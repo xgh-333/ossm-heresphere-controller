@@ -23,7 +23,7 @@ class HereSphereSessionManager {
     ghostCheckMs = DEFAULT_GHOST_CHECK_MS,
     now = () => Date.now()
   }) {
-    if (typeof discover !== 'function') throw new Error('Fonction de découverte HereSphere manquante.');
+    if (typeof discover !== 'function') throw new Error('HereSphere discovery function is missing.');
     this.discover = discover;
     this.port = port;
     this.onStatus = onStatus;
@@ -79,7 +79,7 @@ class HereSphereSessionManager {
     const client = this.createManagedClient();
     this.client = client;
     this.lastHost = String(host || '').trim();
-    this.onLog?.(`Ouverture d'une session HereSphere vers ${this.lastHost}:${this.port} (${reason}).`);
+    this.onLog?.(`Opening a HereSphere session to ${this.lastHost}:${this.port} (${reason}).`);
     client.connect(this.lastHost, this.port);
     return client;
   }
@@ -99,7 +99,7 @@ class HereSphereSessionManager {
       this.client = null;
       this.lastTimestampAt = 0;
       this.emitStatus(status);
-      if (this.desired) this.beginRecovery('connexion TCP fermée');
+      if (this.desired) this.beginRecovery('TCP connection closed');
       return;
     }
 
@@ -116,10 +116,10 @@ class HereSphereSessionManager {
   beginRecovery(reason) {
     if (!this.desired) return;
     if (!this.lossStartedAt) this.lossStartedAt = this.now();
-    this.onLog?.(`Session HereSphere perdue : ${reason}.`);
+    this.onLog?.(`HereSphere session lost: ${reason}.`);
     this.emitStatus({
       state: 'reconnecting',
-      message: 'HereSphere déconnecté — reconnexion automatique',
+      message: 'HereSphere disconnected — reconnecting automatically',
       host: this.lastHost || this.preferredHost,
       port: this.port
     });
@@ -138,7 +138,7 @@ class HereSphereSessionManager {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.runRecoveryAttempt().catch((error) => {
-        this.onLog?.(`Tentative de reconnexion HereSphere échouée : ${error.message}`);
+        this.onLog?.(`HereSphere reconnection attempt failed: ${error.message}`);
         this.scheduleRecovery();
       });
     }, delay);
@@ -152,24 +152,24 @@ class HereSphereSessionManager {
       if (elapsed < this.discoveryAfterMs && (this.lastHost || this.preferredHost)) {
         const host = this.lastHost || this.preferredHost;
         this.directAttemptIndex += 1;
-        this.replaceClient(host, 'reconnexion directe');
+        this.replaceClient(host, 'direct reconnection');
         return;
       }
 
-      this.emitStatus({ state: 'discovering', message: `Nouvelle recherche HereSphere sur le port ${this.port}…`, port: this.port });
+      this.emitStatus({ state: 'discovering', message: `Searching again for HereSphere on port ${this.port}…`, port: this.port });
       const result = await this.discover({ preferredHost: this.lastHost || this.preferredHost, port: this.port });
       if (!this.desired) return;
       if (!result) {
         this.emitStatus({
           state: 'reconnecting',
-          message: 'HereSphere introuvable — nouvelle recherche automatique',
+          message: 'HereSphere not found — searching again automatically',
           host: this.lastHost || this.preferredHost,
           port: this.port
         });
         this.scheduleRecovery();
         return;
       }
-      this.replaceClient(result.host, `redécouverte ${result.source || ''}`.trim());
+      this.replaceClient(result.host, `rediscovered ${result.source || ''}`.trim());
     } finally {
       this.attemptBusy = false;
     }
@@ -182,7 +182,7 @@ class HereSphereSessionManager {
     this.clearReconnectTimer();
 
     if (force) {
-      this.onLog?.('Reconnexion HereSphere demandée par l’utilisateur.');
+      this.onLog?.('HereSphere reconnection requested by the user.');
       this.client?.disconnect({ emitStatus: false });
       this.client = null;
       this.lastTimestampAt = 0;
@@ -190,7 +190,7 @@ class HereSphereSessionManager {
       this.directAttemptIndex = 0;
       const directHost = this.lastHost || this.preferredHost;
       if (directHost) {
-        this.replaceClient(directHost, 'reconnexion manuelle directe');
+        this.replaceClient(directHost, 'direct manual reconnection');
         return { ok: true, host: directHost, port: this.port, source: 'manual-direct' };
       }
     }
@@ -199,20 +199,20 @@ class HereSphereSessionManager {
       return { ok: true, host: this.lastHost, port: this.port, source: 'existing-session' };
     }
 
-    this.emitStatus({ state: 'discovering', message: `Recherche automatique sur le port ${this.port}…`, port: this.port });
+    this.emitStatus({ state: 'discovering', message: `Searching automatically on port ${this.port}…`, port: this.port });
     const result = await this.discover({ preferredHost: this.preferredHost || this.lastHost, port: this.port });
-    if (generation !== this.operationGeneration || !this.desired) throw new Error('Recherche HereSphere annulée.');
+    if (generation !== this.operationGeneration || !this.desired) throw new Error('HereSphere search cancelled.');
     if (!result) {
       this.lossStartedAt = this.now();
       this.directAttemptIndex = 0;
-      this.beginRecovery('aucun serveur détecté');
-      throw new Error(`Aucun serveur HereSphere détecté sur le port ${this.port}.`);
+      this.beginRecovery('no server detected');
+      throw new Error(`No HereSphere server detected on port ${this.port}.`);
     }
 
     this.lastHost = result.host;
     this.lossStartedAt = 0;
     this.directAttemptIndex = 0;
-    this.replaceClient(result.host, `détection ${result.source || ''}`.trim());
+    this.replaceClient(result.host, `detected ${result.source || ''}`.trim());
     return { ok: true, ...result };
   }
 
@@ -225,7 +225,7 @@ class HereSphereSessionManager {
     const silentFor = this.now() - this.lastTimestampAt;
     if (silentFor < this.ghostTimeoutMs) return;
 
-    this.onLog?.(`Session HereSphere silencieuse depuis ${Math.round(silentFor / 1000)} s : nettoyage TCP forcé.`);
+    this.onLog?.(`HereSphere session silent for ${Math.round(silentFor / 1000)} s: forcing TCP cleanup.`);
     const client = this.client;
     this.client = null;
     client.disconnect({ emitStatus: false });
@@ -234,7 +234,7 @@ class HereSphereSessionManager {
     this.directAttemptIndex = 0;
     this.emitStatus({
       state: 'reconnecting',
-      message: 'Session HereSphere inactive — reconnexion automatique',
+      message: 'HereSphere session inactive — reconnecting automatically',
       host: this.lastHost || this.preferredHost,
       port: this.port
     });
@@ -252,7 +252,7 @@ class HereSphereSessionManager {
     const client = this.client;
     this.client = null;
     client?.disconnect({ emitStatus: false });
-    if (emitStatus) this.emitStatus({ state: 'disconnected', message: 'Déconnecté', host: this.lastHost, port: this.port });
+    if (emitStatus) this.emitStatus({ state: 'disconnected', message: 'Disconnected', host: this.lastHost, port: this.port });
   }
 
   close() {

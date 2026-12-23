@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, session, dialog, powerSaveBlocker, shell } = require('electron');
 const path = require('path');
 const { HereSphereSessionManager } = require('./heresphere-session');
+const { PotPlayerSessionManager } = require('./potplayer-session');
 const { DEFAULT_HERESPHERE_PORT, discoverHereSphere } = require('./heresphere-discovery');
 const fs = require('fs/promises');
 const { scanFunscriptFolder, resolveFunscript } = require('./script-library');
@@ -14,9 +15,10 @@ app.commandLine.appendSwitch('enable-experimental-web-platform-features');
 let mainWindow = null;
 let pendingBluetoothCallback = null;
 const deviceCache = new Map();
-let hereSphereSession = null;
+let activePlayer = 'heresphere';
+let playerSession = null;
 let scriptLibrary = { root: '', entries: [] };
-let hereSphereAutoConnectPromise = null;
+let playerAutoConnectPromise = null;
 let settingsStore = null;
 let powerSaveBlockerId = null;
 let diagnosticLogs = null;
@@ -95,7 +97,7 @@ function createWindow() {
     for (const device of deviceList) {
       deviceCache.set(device.deviceId, {
         deviceId: device.deviceId,
-        deviceName: device.deviceName || '(périphérique sans nom)'
+        deviceName: device.deviceName || '(unnamed device)'
       });
     }
 
@@ -103,8 +105,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
-    hereSphereSession?.close();
-    hereSphereSession = null;
+    closePlayerSession();
     mainWindow = null;
     pendingBluetoothCallback = null;
     deviceCache.clear();
@@ -149,43 +150,65 @@ ipcMain.on('bluetooth-cancel-selection', () => {
   deviceCache.clear();
 });
 
-function ensureHereSphereSession() {
-  if (hereSphereSession) return hereSphereSession;
-  hereSphereSession = new HereSphereSessionManager({
-    discover: discoverHereSphere,
-    port: DEFAULT_HERESPHERE_PORT,
-    onStatus: (status) => sendToRenderer('heresphere-status', status),
-    onTimestamp: (timestamp) => sendToRenderer('heresphere-timestamp', timestamp),
-    onLog: (message) => sendToRenderer('heresphere-log', message)
-  });
-  return hereSphereSession;
+function closePlayerSession() {
+  const previous = playerSession;
+  playerSession = null;
+  playerAutoConnectPromise = null;
+  previous?.close();
 }
+
+function ensurePlayerSession() {
+  if (playerSession) return playerSession;
+  // Both players share the same status/timestamp channels: the renderer drives motion from one source at a time.
+  let session = null;
+  const forward = (channel) => (payload) => {
+    if (session && session === playerSession) sendToRenderer(channel, payload);
+  };
+  const callbacks = {
+    onStatus: forward('heresphere-status'),
+    onTimestamp: forward('heresphere-timestamp'),
+    onLog: forward('heresphere-log')
+  };
+  session = activePlayer === 'potplayer'
+    ? new PotPlayerSessionManager(callbacks)
+    : new HereSphereSessionManager({ discover: discoverHereSphere, port: DEFAULT_HERESPHERE_PORT, ...callbacks });
+  playerSession = session;
+  return session;
+}
+
+ipcMain.handle('player-set-source', (_event, source) => {
+  const next = source === 'potplayer' && process.platform === 'win32' ? 'potplayer' : 'heresphere';
+  if (next !== activePlayer) {
+    closePlayerSession();
+    activePlayer = next;
+  }
+  return { source: activePlayer };
+});
 
 ipcMain.handle('heresphere-connect', async (_event, settings) => {
   const host = String(settings?.host || '').trim();
-  if (!host) throw new Error('Adresse HereSphere manquante.');
-  return ensureHereSphereSession().start({ preferredHost: host, force: true });
+  if (!host) throw new Error('HereSphere address is missing.');
+  return ensurePlayerSession().start({ preferredHost: host, force: true });
 });
 
 ipcMain.handle('heresphere-auto-connect', async (_event, settings) => {
-  if (hereSphereAutoConnectPromise) return hereSphereAutoConnectPromise;
-  hereSphereAutoConnectPromise = ensureHereSphereSession().start({
+  if (playerAutoConnectPromise) return playerAutoConnectPromise;
+  const attempt = ensurePlayerSession().start({
     preferredHost: String(settings?.preferredHost || '').trim(),
     force: Boolean(settings?.force)
   });
+  playerAutoConnectPromise = attempt;
   try {
-    return await hereSphereAutoConnectPromise;
+    return await attempt;
   } finally {
-    hereSphereAutoConnectPromise = null;
+    if (playerAutoConnectPromise === attempt) playerAutoConnectPromise = null;
   }
 });
 
 ipcMain.handle('heresphere-disconnect', () => {
-  hereSphereSession?.disconnect();
+  playerSession?.disconnect();
   return { ok: true };
 });
-
-
 
 ipcMain.handle('app-info', () => ({
   name: app.getName(),
@@ -199,7 +222,7 @@ ipcMain.handle('settings-get', async (_event, key, fallback = null) => {
 });
 
 ipcMain.handle('settings-set', async (_event, key, value) => {
-  if (!settingsStore) throw new Error('Configuration Electron indisponible.');
+  if (!settingsStore) throw new Error('Electron settings are unavailable.');
   await settingsStore.set(String(key || ''), value);
   return { ok: true };
 });
@@ -207,8 +230,8 @@ ipcMain.handle('settings-set', async (_event, key, value) => {
 ipcMain.handle('power-save-status', () => powerSaveStatus());
 
 ipcMain.handle('flight-record-batch', async (_event, events) => {
-  if (!diagnosticLogs) throw new Error('Enregistreur de diagnostic indisponible.');
-  if (!Array.isArray(events)) throw new Error('Lot de diagnostic invalide.');
+  if (!diagnosticLogs) throw new Error('Diagnostic recorder is unavailable.');
+  if (!Array.isArray(events)) throw new Error('Invalid diagnostic batch.');
   await diagnosticLogs.appendBatch(events.slice(0, 2000));
   return { ok: true };
 });
@@ -224,19 +247,19 @@ ipcMain.handle('flight-info', async () => {
 });
 
 ipcMain.handle('flight-set-enabled', async (_event, enabled) => {
-  if (!diagnosticLogs || !settingsStore) throw new Error('Enregistreur de diagnostic indisponible.');
+  if (!diagnosticLogs || !settingsStore) throw new Error('Diagnostic recorder is unavailable.');
   const status = await diagnosticLogs.setEnabled(Boolean(enabled));
   await settingsStore.set('diagnosticLogsEnabled', status.enabled);
   return status;
 });
 
 ipcMain.handle('flight-purge', async () => {
-  if (!diagnosticLogs) throw new Error('Enregistreur de diagnostic indisponible.');
+  if (!diagnosticLogs) throw new Error('Diagnostic recorder is unavailable.');
   return diagnosticLogs.purge();
 });
 
 ipcMain.handle('flight-open-folder', async () => {
-  if (!diagnosticLogs) throw new Error('Enregistreur de diagnostic indisponible.');
+  if (!diagnosticLogs) throw new Error('Diagnostic recorder is unavailable.');
   const status = await diagnosticLogs.flush();
   const result = await shell.openPath(status.rootDir);
   if (result) throw new Error(result);
@@ -246,7 +269,7 @@ ipcMain.handle('flight-open-folder', async () => {
 
 ipcMain.handle('scripts-choose-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Choisir le dossier réservoir de funscripts',
+    title: 'Choose the funscript folder',
     properties: ['openDirectory']
   });
   if (result.canceled || result.filePaths.length === 0) return { canceled: true };
@@ -270,7 +293,7 @@ ipcMain.handle('scripts-restore-folder', async () => {
 });
 
 ipcMain.handle('scripts-refresh', async () => {
-  if (!scriptLibrary.root) throw new Error('Aucun dossier de scripts sélectionné.');
+  if (!scriptLibrary.root) throw new Error('No script folder selected.');
   return loadScriptLibrary(scriptLibrary.root);
 });
 

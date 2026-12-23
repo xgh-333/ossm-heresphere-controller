@@ -97,7 +97,7 @@ class HereSphereFrameParser {
 
     if (this.buffer.length > MAX_FRAME_BYTES) {
       this.buffer = Buffer.alloc(0);
-      throw new Error('Flux HereSphere illisible : tampon supérieur à 1 Mio.');
+      throw new Error('Unreadable HereSphere stream: buffer larger than 1 MiB.');
     }
 
     return messages;
@@ -211,18 +211,18 @@ class HereSphereClient {
     socket.setKeepAlive(true, 2000);
     socket.setTimeout(this.connectTimeoutMs);
 
-    this.onStatus?.({ state: 'connecting', message: `Connexion à ${host}:${port}`, host, port, sessionId });
+    this.onStatus?.({ state: 'connecting', message: `Connecting to ${host}:${port}`, host, port, sessionId });
 
     socket.on('connect', () => {
       if (!this.isCurrent(socket, sessionId)) return;
       socket.setTimeout(0);
-      this.onLog?.(`Transport HereSphere TCP connecté à ${host}:${port}; attente d'un timestamp valide.`);
-      this.onStatus?.({ state: 'awaiting-data', message: `Connecté à ${host}:${port} — attente des timestamps`, host, port, sessionId });
+      this.onLog?.(`HereSphere TCP connected to ${host}:${port}; waiting for a valid timestamp.`);
+      this.onStatus?.({ state: 'awaiting-data', message: `Connected to ${host}:${port} — waiting for timestamps`, host, port, sessionId });
       this.clearFirstFrameTimer();
       this.firstFrameTimer = setTimeout(() => {
         if (!this.isCurrent(socket, sessionId) || this.firstFrameReceived) return;
-        this.onLog?.(`HereSphere connecté à ${host}:${port}, mais aucun timestamp valide reçu dans le délai imparti.`);
-        socket.destroy(new Error('Aucun timestamp HereSphere valide reçu.'));
+        this.onLog?.(`HereSphere connected to ${host}:${port}, but no valid timestamp arrived in time.`);
+        socket.destroy(new Error('No valid HereSphere timestamp received.'));
       }, this.firstFrameTimeoutMs);
     });
 
@@ -231,19 +231,19 @@ class HereSphereClient {
       try {
         for (const timestamp of this.parser.push(chunk)) {
           if (!isUsableHereSphereTimestamp(timestamp)) {
-            this.onLog?.('Trame HereSphere rejetée : timestamp incomplet ou invalide.');
+            this.onLog?.('HereSphere frame rejected: incomplete or invalid timestamp.');
             continue;
           }
           if (!this.firstFrameReceived) {
             this.firstFrameReceived = true;
             this.clearFirstFrameTimer();
-            this.onLog?.(`Session HereSphere validée à ${host}:${port}.`);
-            this.onStatus?.({ state: 'connected', message: `Connecté à ${host}:${port}`, host, port, sessionId });
+            this.onLog?.(`HereSphere session validated at ${host}:${port}.`);
+            this.onStatus?.({ state: 'connected', message: `Connected to ${host}:${port}`, host, port, sessionId });
           }
           this.onTimestamp?.(timestamp, { host, port, sessionId });
         }
       } catch (error) {
-        this.onLog?.(`Erreur de trame HereSphere : ${error.message}`);
+        this.onLog?.(`HereSphere frame error: ${error.message}`);
         this.onStatus?.({ state: 'error', message: error.message, host, port, sessionId });
         socket.destroy(error);
       }
@@ -251,19 +251,19 @@ class HereSphereClient {
 
     socket.on('timeout', () => {
       if (!this.isCurrent(socket, sessionId)) return;
-      this.onLog?.(`Délai de connexion HereSphere dépassé pour ${host}:${port}.`);
-      socket.destroy(new Error('Délai de connexion HereSphere dépassé.'));
+      this.onLog?.(`HereSphere connection to ${host}:${port} timed out.`);
+      socket.destroy(new Error('HereSphere connection timed out.'));
     });
 
     socket.on('error', (error) => {
       if (!this.isCurrent(socket, sessionId)) return;
-      this.onLog?.(`Erreur HereSphere TCP : ${error.code || error.message}`);
+      this.onLog?.(`HereSphere TCP error: ${error.code || error.message}`);
       this.onStatus?.({ state: 'error', message: error.code || error.message, host, port, sessionId });
     });
 
     socket.on('end', () => {
       if (!this.isCurrent(socket, sessionId)) return;
-      this.onLog?.('Fin de flux HereSphere reçue.');
+      this.onLog?.('HereSphere ended the stream.');
     });
 
     socket.on('close', () => {
@@ -271,15 +271,15 @@ class HereSphereClient {
       this.clearFirstFrameTimer();
       this.socket = null;
       this.parser.reset();
-      this.onLog?.('Connexion HereSphere fermée.');
-      this.onStatus?.({ state: 'disconnected', message: 'Déconnecté', host, port, sessionId });
+      this.onLog?.('HereSphere connection closed.');
+      this.onStatus?.({ state: 'disconnected', message: 'Disconnected', host, port, sessionId });
     });
 
     socket.connect(port, host);
     return { host, port, sessionId };
   }
 
-  disconnect({ emitStatus = true, message = 'Déconnecté' } = {}) {
+  disconnect({ emitStatus = true, message = 'Disconnected' } = {}) {
     this.clearFirstFrameTimer();
     const socket = this.socket;
     this.socket = null;

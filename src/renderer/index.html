@@ -30,7 +30,7 @@
     <section class="status-grid" aria-label="Status">
       <article class="status-card">
         <div class="status-heading">
-          <span class="status-label" data-i18n="hs.title">HereSphere</span>
+          <span id="playerTitle" class="status-label">HereSphere</span>
           <span id="hsBadge" class="badge neutral" data-i18n="hs.searching">Recherche automatique…</span>
         </div>
         <strong id="videoPath" class="main-value">—</strong>
@@ -74,6 +74,18 @@
     <details class="panel configuration-panel">
       <summary data-i18n="ui.configuration">Configuration</summary>
       <div class="panel-content">
+        <section class="settings-section">
+          <h2 data-i18n="player.source">Lecteur vidéo</h2>
+          <label class="language-control">
+            <span data-i18n="player.choose">Lecteur à suivre</span>
+            <select id="playerSource">
+              <option value="heresphere">HereSphere</option>
+              <option value="potplayer">PotPlayer</option>
+            </select>
+          </label>
+          <p id="playerHelp" class="helper"></p>
+        </section>
+
         <section class="settings-section">
           <div class="section-heading">
             <h2 data-i18n="script.folder">Dossier de scripts</h2>
@@ -119,8 +131,8 @@
         </section>
 
         <details class="subpanel">
-          <summary data-i18n="ui.network">Connexion HereSphere</summary>
-          <div class="form-row">
+          <summary data-i18n="ui.network">Connexion au lecteur</summary>
+          <div id="hsNetworkFields" class="form-row">
             <label><span data-i18n="hs.address">Adresse détectée</span>
               <input id="hsHost" type="text" value="Recherche automatique…" readonly spellcheck="false">
             </label>
@@ -170,7 +182,7 @@
           <span id="logsStatus" class="badge neutral" data-i18n="log.disabled">Désactivés</span>
         </div>
         <p class="helper" data-i18n="log.warning">Les journaux de diagnostic peuvent occuper de l’espace. Activez-les seulement pour analyser un problème et pensez à les purger après transmission.</p>
-        <p class="helper"><span data-i18n="log.storage">Espace utilisé</span> : <strong id="logTotalSize">0 Mo</strong> / 100 Mo <span data-i18n="log.limit">limite automatique</span></p>
+        <p class="helper"><span data-i18n="log.storage">Espace utilisé</span> : <strong id="logTotalSize">0 MB</strong> / 100 MB <span data-i18n="log.limit">limite automatique</span></p>
         <p class="helper"><span data-i18n="log.file">Fichier actif :</span> <span id="flightLogPath" class="path-line">—</span></p>
         <pre id="log"></pre>
       </div>

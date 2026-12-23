@@ -86,6 +86,15 @@ If HereSphere closes or the headset disrupts the timestamp session, the controll
 
 After a restored connection, two valid and coherent HereSphere timestamps are required before automatic motion can resume. A single timestamp jump greater than 800 ms is quarantined until the next timestamp confirms it. This confirmation normally lasts only one HereSphere timestamp interval.
 
+### Alternative: follow PotPlayer instead of HereSphere
+
+Open `Configuration > Video player` and choose **PotPlayer**. The choice is remembered. PotPlayer must run on the same PC; it needs no setup, and only one player is followed at a time.
+
+- PotPlayer has no time server. A small helper (`src/main/potplayer-bridge.cs`), run by the Windows PowerShell included in Windows, reads its time, state, and file name. It never controls PotPlayer.
+- Stopping or closing the video in PotPlayer triggers the same auto-park as leaving a HereSphere video. Closing PotPlayer itself stops motion without parking, like a lost HereSphere connection.
+- PotPlayer does not report its playback speed. It is measured, so changing the speed away from `1.0x` takes about three seconds to disarm motion.
+- If PotPlayer runs as administrator, Windows blocks the connection. Start it normally.
+
 ### 4. Select the funscript repository
 
 Open:

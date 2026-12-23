@@ -21,7 +21,7 @@ npm.cmd run check
 The expected result is:
 
 ```text
-Vérification du projet V0.1.9 RC2 : OK
+Project check V0.1.9 RC2: OK
 ```
 
 The checker validates the expected project structure, timestamp safeguards, HereSphere session recovery, BLE arbitration, and packaging configuration.

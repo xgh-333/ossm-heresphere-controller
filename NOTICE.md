@@ -16,6 +16,10 @@ This project is not an official Research & Desire product and is not affiliated 
 
 HereSphere is a separate third-party application. This project is not affiliated with or endorsed by HereSphere. HereSphere names and marks remain the property of their respective owner.
 
+## PotPlayer and MultiFunPlayer acknowledgement
+
+The optional PotPlayer connection reads the values PotPlayer exposes through window messages. Its approach and command identifiers follow the PotPlayer media source of [MultiFunPlayer](https://github.com/Yoooi0/MultiFunPlayer) (MIT License, Copyright (c) 2020 Yoooi). This project is not affiliated with PotPlayer, Kakao, or MultiFunPlayer.
+
 ## Third-party software
 
 The Windows application is built with Electron and related open-source packages. Those packages remain subject to their own licenses and notices. Their inclusion does not place this project or third-party OSSM-related material under a new license.

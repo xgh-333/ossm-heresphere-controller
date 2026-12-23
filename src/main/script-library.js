@@ -27,7 +27,7 @@ function videoNamesFromSource(source) {
 async function scanFunscriptFolder(rootPath) {
   const root = path.resolve(String(rootPath || ''));
   const stat = await fs.stat(root);
-  if (!stat.isDirectory()) throw new Error('Le chemin sélectionné n’est pas un dossier.');
+  if (!stat.isDirectory()) throw new Error('The selected path is not a folder.');
 
   const entries = [];
   async function walk(directory) {
