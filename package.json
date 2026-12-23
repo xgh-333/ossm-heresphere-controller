@@ -7,13 +7,10 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "check": "node scripts/check-project.js",
-    "build:win": "electron-builder --win nsis --x64",
-    "build:portable": "electron-builder --win portable --x64"
+    "check": "node scripts/check-project.js"
   },
   "devDependencies": {
-    "electron": "33.2.1",
-    "electron-builder": "25.1.8"
+    "electron": "45.8.2"
   },
   "build": {
     "appId": "local.ossm.heresphere.rdv1",
