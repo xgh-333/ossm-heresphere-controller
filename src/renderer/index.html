@@ -130,6 +130,19 @@
           <p class="helper" data-i18n="ossm.rangeHelp">Ces deux pourcentages sont convertis en Max Depth / Max Stroke R+D. Ils réduisent la plage de jeu sans modifier le funscript.</p>
         </section>
 
+        <section class="settings-section">
+          <h2 data-i18n="test.title">Mode test</h2>
+          <div class="checks">
+            <label><input id="testMode" type="checkbox" disabled> <span data-i18n="test.enable">Envoyer des positions manuellement</span></label>
+          </div>
+          <div class="sliders test-sliders">
+            <label><span data-i18n="test.position">Position (comme dans un script)</span> <output id="testPositionValue">0</output><input id="testPosition" type="range" min="0" max="100" value="0" disabled></label>
+            <label><span data-i18n="test.duration">Durée du mouvement</span> <output id="testDurationValue">1000 ms</output><input id="testDuration" type="range" min="100" max="5000" step="100" value="1000" disabled></label>
+          </div>
+          <p id="testStatus" class="helper"></p>
+          <p class="helper" data-i18n="test.help"></p>
+        </section>
+
         <details class="subpanel">
           <summary data-i18n="ui.network">Connexion au lecteur</summary>
           <div id="hsNetworkFields" class="form-row">

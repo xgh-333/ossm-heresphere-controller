@@ -153,6 +153,14 @@ reverse:  script 0 -> OSSM 100, script 100 -> OSSM 0
 
 It does not modify the funscript file. Leave it enabled if the movement direction matches your setup. Toggle it if the machine moves opposite to the intended script direction.
 
+#### Test mode
+
+To check direction, depth, and limits before using a script, connect the OSSM and open `Configuration > Test mode`. Tick the box, then move the position slider and release it. Each release sends one position with the same command a script uses, so `Reverse` and the mechanical limits apply.
+
+- Scripts and auto-park are stopped while test mode is on. After leaving it, use **Resume automation**.
+- If the move time is too short for the current speed and acceleration limits, the firmware cuts the move short.
+- **STOP** leaves test mode, but does not interrupt a move already sent.
+
 ### 8. Choose classic or `Simplified R+D` playback
 
 Classic mode is the default and sends the complete action list. It is generally more faithful to scripts containing meaningful intermediate speed changes.
@@ -171,12 +179,12 @@ Maximum depth: 65%
 Effective range: 20% – 65%
 ```
 
-Internally, the controller converts these values to the native R+D parameters:
+Internally, the controller converts these values to the native R+D depth and stroke settings. The firmware's formula changed in version 1.0.53:
 
-```text
-Max Depth = 65
-Max Stroke = 45
-```
+- **1.0.53 and later:** stroke is a percentage of the depth, so 20%–65% is sent as depth 65, stroke 69.
+- **Older versions:** some ranges cannot be reached exactly, so the closest range inside your limits is used. `Effective depth range` shows the result once the OSSM is connected.
+
+The OSSM does not report its firmware version. Versions 1.0.49 to 1.0.52 look like newer ones and can go **past the maximum depth**: update them before use. Check the limits with test mode first.
 
 The funscript itself remains unchanged. A script that uses its full 0–100 range is therefore expressed inside the depth range selected by the user. This is useful when the physical setup or toy only allows a smaller comfortable range.
 

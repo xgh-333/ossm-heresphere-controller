@@ -57,6 +57,7 @@ button.small { padding: 7px 10px; font-size: 11px; }
 .checks { display: flex; gap: 18px; margin-top: 12px; }
 .checks label { display: flex; align-items: center; gap: 7px; color: #c6ced4; font-size: 12px; }
 .sliders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; margin-top: 14px; }
+.test-sliders { grid-template-columns: 2fr 1fr; }
 .sliders label { display: grid; grid-template-columns: 1fr auto; gap: 7px; color: #bfc8cf; font-size: 12px; }
 .sliders input { grid-column: 1 / -1; width: 100%; }
 output { color: #fff; font-variant-numeric: tabular-nums; }
@@ -90,7 +91,7 @@ dialog::backdrop { background: rgba(0,0,0,.72); }
   .shell { width: min(100% - 18px, 1040px); margin-top: 10px; }
   .topbar, .header-actions, .control-bar, .section-heading, .log-heading { align-items: stretch; flex-direction: column; }
   .sleep-state { margin-left: 0; }
-  .sliders, .metrics, .form-row { grid-template-columns: 1fr; }
+  .sliders, .metrics, .form-row, .test-sliders { grid-template-columns: 1fr; }
 }
 .log-settings { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
 .log-toggle { display: inline-flex; align-items: center; gap: 8px; color: #d8dfe4; font-weight: 700; }

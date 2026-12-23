@@ -4,6 +4,7 @@ import {
   clamp,
   computeLatestDueCommand,
   computeFirmwareDepthRange,
+  firmwareStreamingRange,
   findLastLocalMaximumBefore,
   computeGentleReentryDurationMs,
   isHereSphereVideoCleared
@@ -37,7 +38,7 @@ const ui = Object.fromEntries([
   'scriptFile', 'scriptName', 'rawActionCount', 'simpleActionCount', 'scriptDuration', 'simpleMode', 'reverseMode', 'parkOnPause', 'reentrySpeed', 'reentrySpeedValue',
   'ossmBadge', 'ossmConnect', 'ossmDisconnect', 'speed', 'minDepth', 'maxDepth', 'sensation', 'buffer', 'offset',
   'speedValue', 'minDepthValue', 'maxDepthValue', 'effectiveRange', 'sensationValue', 'bufferValue', 'offsetValue',
-  'disarmButton', 'resumeAutoButton', 'sentPosition', 'commandsSent', 'actionIndex', 'timestampAge',
+  'testMode', 'testPosition', 'testPositionValue', 'testDuration', 'testDurationValue', 'testStatus', 'disarmButton', 'resumeAutoButton', 'sentPosition', 'commandsSent', 'actionIndex', 'timestampAge',
   'bleSuccess', 'bleErrors', 'droppedCommands', 'resyncCount', 'bleQueueDepth', 'clockCorrection', 'sleepBlocker',
   'log', 'clearLog', 'openLogFolder', 'purgeLogs', 'logsEnabled', 'logsStatus', 'logTotalSize', 'flightLogPath', 'bluetoothDialog', 'bluetoothDevices', 'bluetoothCancel'
 ].map((id) => [id, $(id)]));
@@ -314,7 +315,9 @@ class OssmStreamingBle {
     } catch {
       this.stateCharacteristic = null;
     }
+    this.strokeIsRelative = false;
     this.connected = true;
+    updateTestUi();
 
     try {
       await this.enqueueControl('go:streaming', () => this.writeCommandRaw('go:streaming'), { clearPendingStream: true });
@@ -353,6 +356,8 @@ class OssmStreamingBle {
       const state = JSON.parse(text);
       if (state && typeof state === 'object') {
         this.lastState = state;
+        // Reported since firmware 1.0.49; the stroke formula changed in 1.0.53. The firmware does not report its version.
+        this.strokeIsRelative = 'firmwareProvenanceId' in state;
         let learned = false;
         for (const name of ['speed', 'sensation']) {
           if (!Number.isFinite(Number(rememberedMotorSettings[name])) && Number.isFinite(Number(state[name]))) {
@@ -361,15 +366,14 @@ class OssmStreamingBle {
             learned = true;
           }
         }
-        if ((!Number.isFinite(Number(rememberedMotorSettings.depth)) || !Number.isFinite(Number(rememberedMotorSettings.stroke)))
+        if (!hasRememberedDepthRange()
           && Number.isFinite(Number(state.depth)) && Number.isFinite(Number(state.stroke))) {
           const depth = clamp(Math.round(Number(state.depth)), 0, 100);
           const stroke = clamp(Math.round(Number(state.stroke)), 0, 100);
-          ui.maxDepth.value = String(depth);
-          ui.minDepth.value = String(Math.max(0, depth - stroke));
+          const range = firmwareStreamingRange(depth, stroke, this.strokeIsRelative);
+          ui.maxDepth.value = String(Math.floor(range.max));
+          ui.minDepth.value = String(Math.min(Math.ceil(range.min), Math.floor(range.max)));
           updateDepthRangeUi(false);
-          rememberedMotorSettings.depth = depth;
-          rememberedMotorSettings.stroke = stroke;
           learned = true;
         }
         if (!Number.isFinite(Number(rememberedMotorSettings.buffer)) && Number.isFinite(Number(state.buffer))) {
@@ -467,6 +471,7 @@ class OssmStreamingBle {
     this.latencyCharacteristic = null;
     this.arbiter.reset('disconnecting');
     setBadge(ui.ossmBadge, t('ossm.disconnected'), 'neutral');
+    setTestMode(false);
     disarm('OSSM disconnected');
     if (wasConnected && !silent) log('OSSM disconnected.');
   }
@@ -903,6 +908,8 @@ const streamPark = new StreamingParkController();
 let parsedScript = null;
 let armed = false;
 let manualStopLatched = false;
+let testMode = false;
+let lastTestTarget = null;
 let currentVideoKey = '';
 let loadedVideoKey = '';
 let scriptLibraryRoot = '';
@@ -954,22 +961,38 @@ ui.reentrySpeed.disabled = !ui.parkOnPause.checked;
 function loadRememberedMotorSettings() {
   try {
     const parsed = JSON.parse(localStorage.getItem(MOTOR_SETTINGS_STORAGE_KEY) || '{}');
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const settings = parsed && typeof parsed === 'object' ? parsed : {};
+    // Earlier versions saved the limits as depth = max and stroke = max - min.
+    if (!Number.isFinite(settings.maxDepth) && Number.isFinite(settings.depth) && Number.isFinite(settings.stroke)) {
+      settings.maxDepth = settings.depth;
+      settings.minDepth = Math.max(0, settings.depth - settings.stroke);
+    }
+    return settings;
   } catch {
     return {};
   }
 }
 
+function hasRememberedDepthRange() {
+  return Number.isFinite(rememberedMotorSettings.minDepth) && Number.isFinite(rememberedMotorSettings.maxDepth);
+}
+
 function currentDepthRange() {
-  return computeFirmwareDepthRange(Number(ui.minDepth.value), Number(ui.maxDepth.value));
+  return computeFirmwareDepthRange(Number(ui.minDepth.value), Number(ui.maxDepth.value), ossm.strokeIsRelative);
+}
+
+async function sendDepthRange() {
+  const range = currentDepthRange();
+  await ossm.setParameter('depth', range.depth);
+  await ossm.setParameter('stroke', range.stroke);
+  log(`Depth limits ${range.min}–${range.max}% sent as depth ${range.depth}, stroke ${range.stroke} (${ossm.strokeIsRelative ? 'newer' : 'older'} firmware formula): actual range ${range.actualMin.toFixed(1)}–${range.actualMax.toFixed(1)}%.`);
 }
 
 function saveMotorSettings() {
-  const range = currentDepthRange();
   rememberedMotorSettings = {
     speed: Number(ui.speed.value),
-    stroke: range.stroke,
-    depth: range.depth,
+    minDepth: Number(ui.minDepth.value),
+    maxDepth: Number(ui.maxDepth.value),
     sensation: Number(ui.sensation.value),
     buffer: Number(ui.buffer.value),
     offset: Number(ui.offset.value)
@@ -984,10 +1007,8 @@ async function applyRememberedMotorSettings() {
     const transmitted = name === 'buffer' ? value / 2 : value;
     await ossm.setParameter(name, transmitted);
   }
-  const depth = Number(rememberedMotorSettings.depth);
-  const stroke = Number(rememberedMotorSettings.stroke);
-  if (Number.isFinite(depth)) await ossm.setParameter('depth', clamp(Math.round(depth), 0, 100));
-  if (Number.isFinite(stroke)) await ossm.setParameter('stroke', clamp(Math.round(stroke), 0, 100));
+  if (hasRememberedDepthRange()) await sendDepthRange();
+  updateDepthRangeUi(false);
 }
 
 function videoKey(timestamp) {
@@ -1001,7 +1022,10 @@ function updateDroppedMetric() {
 }
 
 function updateGlobalState() {
-  if (manualStopLatched) {
+  if (testMode) {
+    ui.globalState.textContent = t('state.test');
+    ui.globalState.className = 'pill warn';
+  } else if (manualStopLatched) {
     ui.globalState.textContent = t('state.manualStop');
     ui.globalState.className = 'pill bad';
   } else if (streamPark.active && streamPark.phase === 'reentry') {
@@ -1067,6 +1091,52 @@ function matchModeLabel(priority) {
 function setAutoMatchStatus(text, tone = 'neutral') {
   ui.autoMatchStatus.textContent = text;
   ui.autoMatchStatus.className = `helper ${tone === 'bad' ? 'status-bad' : tone === 'good' ? 'status-good' : tone === 'warn' ? 'status-warn' : ''}`.trim();
+}
+
+function updateTestUi(statusText = '') {
+  ui.testMode.checked = testMode;
+  ui.testMode.disabled = !ossm.connected;
+  ui.testPosition.disabled = !testMode;
+  ui.testDuration.disabled = !testMode;
+  ui.testPositionValue.textContent = ui.testPosition.value;
+  ui.testDurationValue.textContent = `${ui.testDuration.value} ms`;
+  const limitsAreZero = Number(ui.speed.value) === 0 || Number(ui.sensation.value) === 0;
+  if (!ossm.connected) ui.testStatus.textContent = t('test.needsOssm');
+  else if (testMode && limitsAreZero) ui.testStatus.textContent = t('test.zeroLimits');
+  else ui.testStatus.textContent = statusText || (testMode ? t('test.ready') : '');
+}
+
+function setTestMode(enabled) {
+  const next = Boolean(enabled) && ossm.connected;
+  if (next !== testMode) {
+    testMode = next;
+    lastTestTarget = null;
+    // The manual stop keeps scripts, parking and re-entry out while testing. It stays latched on exit,
+    // so a video that is already playing cannot start motion by itself.
+    manualStopLatched = true;
+    disarm(next ? 'test mode enabled' : 'test mode disabled');
+    log(next ? 'Test mode enabled: scripts are stopped.' : 'Test mode disabled. Use Resume automation to follow scripts again.', 'WARN');
+  }
+  updateGlobalState();
+  updateTestUi();
+}
+
+async function sendTestPosition() {
+  if (!testMode || !ossm.connected) return;
+  const position = Number(ui.testPosition.value);
+  const duration = Number(ui.testDuration.value);
+  // Same mapping and same send path as a script action.
+  const target = ui.reverseMode.checked ? 100 - position : position;
+  if (target === lastTestTarget) return;
+  lastTestTarget = target;
+  const result = await ossm.sendStreamPosition(target, duration, { kind: 'test' });
+  if (result.status !== 'ok') {
+    if (lastTestTarget === target) lastTestTarget = null;
+    if (result.reason !== 'replaced') updateTestUi(t('test.failed'));
+    return;
+  }
+  updateTestUi(t('test.sent', { position, raw: target, duration }));
+  log(`Test position ${position} sent as stream:${target}:${duration}.`);
 }
 
 async function tryAutomaticArm(reason) {
@@ -1175,12 +1245,12 @@ function updateDepthRangeUi(transmit = false, changed = '') {
   ui.maxDepth.value = String(max);
   ui.minDepthValue.textContent = `${min}%`;
   ui.maxDepthValue.textContent = `${max}%`;
-  ui.effectiveRange.textContent = `${min}% – ${max}%`;
+  const range = currentDepthRange();
+  ui.effectiveRange.textContent = ossm.connected
+    ? `${Math.round(range.actualMin)}% – ${Math.round(range.actualMax)}%`
+    : `${min}% – ${max}%`;
   if (!transmit || !ossm.connected) return;
-  const range = computeFirmwareDepthRange(min, max);
-  ossm.setParameter('depth', range.depth)
-    .then(() => ossm.setParameter('stroke', range.stroke))
-    .catch((error) => log(error.message, 'ERR'));
+  sendDepthRange().catch((error) => log(error.message, 'ERR'));
 }
 
 for (const name of ['speed', 'sensation', 'buffer', 'offset']) {
@@ -1194,11 +1264,9 @@ for (const name of ['speed', 'sensation', 'buffer', 'offset']) {
   updateSlider(name, Number(ui[name].value), false);
 }
 
-if (Number.isFinite(Number(rememberedMotorSettings.depth)) && Number.isFinite(Number(rememberedMotorSettings.stroke))) {
-  const max = clamp(Math.round(Number(rememberedMotorSettings.depth)), 0, 100);
-  const stroke = clamp(Math.round(Number(rememberedMotorSettings.stroke)), 0, 100);
-  ui.maxDepth.value = String(max);
-  ui.minDepth.value = String(Math.max(0, max - stroke));
+if (hasRememberedDepthRange()) {
+  ui.maxDepth.value = String(rememberedMotorSettings.maxDepth);
+  ui.minDepth.value = String(rememberedMotorSettings.minDepth);
 }
 updateDepthRangeUi(false);
 for (const name of ['minDepth', 'maxDepth']) {
@@ -1527,11 +1595,18 @@ ui.ossmConnect.addEventListener('click', async () => {
   }
 });
 ui.ossmDisconnect.addEventListener('click', () => ossm.disconnect());
+ui.testMode.addEventListener('change', () => setTestMode(ui.testMode.checked));
+ui.testPosition.addEventListener('input', () => { ui.testPositionValue.textContent = ui.testPosition.value; });
+ui.testPosition.addEventListener('change', sendTestPosition);
+ui.testDuration.addEventListener('input', () => { ui.testDurationValue.textContent = `${ui.testDuration.value} ms`; });
+for (const name of ['speed', 'sensation']) ui[name].addEventListener('change', () => updateTestUi());
 ui.disarmButton.addEventListener('click', () => {
+  setTestMode(false);
   manualStopLatched = true;
   disarm('manual stop by user');
 });
 ui.resumeAutoButton.addEventListener('click', async () => {
+  setTestMode(false);
   manualStopLatched = false;
   updateGlobalState();
   log('Automation resumed.');
@@ -1709,6 +1784,7 @@ async function initializeLanguage() {
     await window.desktopBridge.settings.set('language', language);
     updateGlobalState();
     updatePlayerUi();
+    updateTestUi();
     refreshSleepBlockerStatus();
     refreshDiagnosticLogStatus().catch(() => {});
   });
@@ -1720,6 +1796,7 @@ async function initializeLanguage() {
       ui.languageDialog.close();
       updateGlobalState();
       updatePlayerUi();
+      updateTestUi();
     });
   }
   if (!saved) ui.languageDialog.showModal();
@@ -1727,6 +1804,7 @@ async function initializeLanguage() {
 
 await initializeLanguage();
 await initializeAboutDialog();
+updateTestUi();
 ui.hsPort.value = String(DEFAULT_HERESPHERE_PORT);
 updateGlobalState();
 await refreshSleepBlockerStatus();

@@ -258,7 +258,7 @@ async function testPotPlayerSession(root) {
 
 async function testCore(root) {
   const core = await import(pathToFileURL(path.join(root, 'src/renderer/core.mjs')).href);
-  const { StabilizedHereSphereClock, BleOperationArbiter, computeLatestDueCommand, computeFirmwareDepthRange, findLastLocalMaximumBefore, computeGentleReentryDurationMs, isHereSphereVideoCleared } = core;
+  const { StabilizedHereSphereClock, BleOperationArbiter, computeLatestDueCommand, computeFirmwareDepthRange, firmwareStreamingRange, findLastLocalMaximumBefore, computeGentleReentryDurationMs, isHereSphereVideoCleared } = core;
 
   const clock = new StabilizedHereSphereClock();
   let result = clock.update({ currentTime: 10, playerState: 0, playbackSpeed: 1 }, 'video.mp4', 1000);
@@ -300,8 +300,22 @@ async function testCore(root) {
   assert(due.nextIndex === 3 && due.skipped === 2, 'The overdue action calculation is incorrect.');
   assert(due.command.target === 0 && due.command.duration === 100, 'The Reverse target or the duration is incorrect.');
 
-  const range = computeFirmwareDepthRange(20, 65);
-  assert(range.min === 20 && range.max === 65 && range.depth === 65 && range.stroke === 45, 'The Min/Max to Depth/Stroke conversion is incorrect.');
+  const range = computeFirmwareDepthRange(20, 65, true);
+  assert(range.depth === 65 && range.stroke === 69, 'The Min/Max to Depth/Stroke conversion is incorrect.');
+  for (let min = 0; min <= 100; min += 5) {
+    for (let max = min; max <= 100; max += 5) {
+      for (const relative of [true, false]) {
+        const sent = computeFirmwareDepthRange(min, max, relative);
+        const actual = firmwareStreamingRange(sent.depth, sent.stroke, relative);
+        assert(actual.min >= min - 1e-9 && actual.max <= max + 1e-9, `Depth limits ${min}-${max} are exceeded.`);
+        if (relative) assert(actual.max === max && actual.min - min <= 1, `Depth limits ${min}-${max} are not reached.`);
+        else {
+          const onNewer = firmwareStreamingRange(sent.depth, sent.stroke, true);
+          assert(onNewer.min >= min - 1e-9 && onNewer.max <= max + 1e-9, `Fallback limits ${min}-${max} are exceeded.`);
+        }
+      }
+    }
+  }
 
   const peakActions = [
     { at: 0, pos: 10 },
@@ -385,6 +399,7 @@ function testStaticProject(root) {
     'hsHost', 'hsPort', 'resumeAutoButton', 'disarmButton', 'ossmConnect', 'bleSuccess', 'bleErrors',
     'droppedCommands', 'resyncCount', 'bleQueueDepth', 'clockCorrection', 'sleepBlocker', 'languageSelect', 'languageDialog',
     'openLogFolder', 'purgeLogs', 'logsEnabled', 'logTotalSize', 'flightLogPath',
+    'testMode', 'testPosition', 'testDuration',
     'aboutButton', 'aboutDialog', 'aboutVersion', 'parkOnPause', 'reentrySpeed', 'minDepth', 'maxDepth', 'effectiveRange'
   ]) {
     assert(html.includes(`id="${requiredId}"`), `Missing HTML element: ${requiredId}`);

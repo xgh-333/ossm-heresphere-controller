@@ -447,15 +447,44 @@ export function computeLatestDueCommand(actions, currentIndex, currentTimeMs, re
   };
 }
 
-export function computeFirmwareDepthRange(minDepth, maxDepth) {
+// Rail range, in percent, that the OSSM firmware uses in Streaming for its depth and stroke settings.
+// Firmware 1.0.53+: stroke is a percentage of the depth. Older firmware: stroke is a percentage of the
+// rail, capped by the depth, and the depth places that stroke within the remaining travel.
+export function firmwareStreamingRange(depth, stroke, strokeIsRelative) {
+  if (strokeIsRelative) return { min: depth - (depth * stroke) / 100, max: depth };
+  const length = Math.min(stroke, depth);
+  const min = ((100 - length) * depth) / 100;
+  return { min, max: min + length };
+}
+
+// Converts the Min/Max limits to the depth and stroke settings sent to the OSSM. The resulting range
+// (actualMin/actualMax) never leaves the limits. Older firmware cannot reach every range exactly, so the
+// closest one inside the limits is used. Those settings also stay inside the limits on newer firmware,
+// which makes the older formula the safe choice when the firmware is unknown.
+export function computeFirmwareDepthRange(minDepth, maxDepth, strokeIsRelative = false) {
   const max = clamp(Math.round(Number(maxDepth) || 0), 0, 100);
   const min = clamp(Math.round(Number(minDepth) || 0), 0, max);
-  return {
-    min,
-    max,
-    depth: max,
-    stroke: max - min
-  };
+  let depth = max;
+  let stroke = 0;
+  if (strokeIsRelative) {
+    stroke = max > 0 ? Math.floor(((max - min) * 100) / max) : 0;
+  } else {
+    let bestGap = Infinity;
+    for (let d = min; d <= max; d += 1) {
+      for (let s = 0; s <= d; s += 1) {
+        const range = firmwareStreamingRange(d, s, false);
+        if (range.min < min || range.max > max) continue;
+        const gap = range.min - min + max - range.max;
+        if (gap < bestGap) {
+          bestGap = gap;
+          depth = d;
+          stroke = s;
+        }
+      }
+    }
+  }
+  const actual = firmwareStreamingRange(depth, stroke, strokeIsRelative);
+  return { min, max, depth, stroke, actualMin: actual.min, actualMax: actual.max };
 }
 
 export function findLastLocalMaximumBefore(actions, currentTimeMs) {
